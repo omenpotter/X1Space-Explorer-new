@@ -18,6 +18,8 @@ const render = (el) => renderToStaticMarkup(h(MemoryRouter, null, el));
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 const classify = (k, override) => classifyAccount(fx[k].address, override ?? fx[k].jsonParsed, { currentEpoch: 473 });
 const clean = (html) => {
+  // Valid definition lists: inside a dt/dd group nothing may follow the dd (axe rule definition-list).
+  expect(html).not.toMatch(/<\/dd><(?!\/div>|dt[ >]|dd[ >]|\/dl>)/);
   const t = text(html);
   expect(t).not.toMatch(/\bNaN\b/);
   expect(t).not.toMatch(/\bundefined\b/);

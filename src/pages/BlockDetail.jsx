@@ -37,6 +37,10 @@ function classify(tx) {
 
 async function loadBlock(slot) {
   if (slot === null) return { kind: 'invalid' };
+  // A slot past the chain tip cannot have a block yet. Say so straight away instead of waiting on getBlock,
+  // which some nodes answer slowly for future slots. If the tip cannot be read, fall through to getBlock.
+  const tip = await X1Rpc.getSlot().catch(() => null);
+  if (typeof tip === 'number' && slot > tip) return { kind: 'missing', future: true, tip, message: null };
   let raw;
   try {
     raw = await X1Rpc.getBlock(slot, { transactionDetails: 'full' });
@@ -193,7 +197,9 @@ export default function BlockDetail() {
           <EmptyState
             icon={SearchX}
             title={`No block at slot ${integer(slot)}`}
-            description={`The slot may have been skipped by its leader, may not be produced yet, or may be older than the RPC node keeps.${data.message ? ` RPC message: ${data.message}` : ''} Try the previous or next slot.`}
+            description={data.future
+              ? `This slot has not been produced yet. The chain is at slot ${integer(data.tip)}.`
+              : `The slot may have been skipped by its leader, may not be produced yet, or may be older than the RPC node keeps.${data.message ? ` RPC message: ${data.message}` : ''} Try the previous or next slot.`}
           />
         </Panel>
       </>
