@@ -91,9 +91,10 @@ failed transactions, 5 XDEX pools) against the new code. Status: **INCOMPLETE**.
 ## 10. Test results (continuation session, offline)
 
 - ESLint: 0 errors, 6 warnings · TypeScript: pass · Build: pass
-- Vitest: **478 / 478** (baseline 416 / 417)
+- Vitest: **488 / 488** (baseline 416 / 417), including server-side renders of every account panel with live-captured accounts (`tests/frontend/panels.test.jsx`)
 - Live accuracy suite (`tests/live`): **not run** — X1 RPC unreachable from this sandbox
-- Browser suites (`tests/e2e`, Chromium/Firefox/WebKit): **not run**
+- Browser suites (`tests/e2e`, Chromium/Firefox/WebKit): **not run** (no browser could be downloaded in the sandbox)
+- Matrix re-run script dry-run against a local stub built from the fixtures: mechanics verified (a deliberately wrong row fails); **not a live result**
 
 ## 11. Performance and accessibility
 
@@ -119,13 +120,16 @@ The continuation sandbox could not reach `rpc.mainnet.x1.xyz`, `rpc.x1galaxy.io`
 ```bash
 git fetch origin && git checkout claude/focused-babbage-d3cifc
 npm ci
-npx eslint . && npm run typecheck && npx vitest run && npm run build
-LIVE=1 npx vitest run tests/live            # live accuracy against X1 mainnet, XDEX, geo
-npx vite preview --port 4173 &              # then, in another shell:
-node tests/e2e/run.mjs && node tests/e2e/detail.mjs && node tests/e2e/seo.mjs
-node tests/e2e/perf.mjs                     # Core Web Vitals snapshot
-node docs/audit/2026-12-12-baseline/matrix.mjs   # re-run the accuracy matrix
+npm i --no-save playwright && npx playwright install chromium
+bash scripts/verify-all.sh                                         # lint, types, build, unit, live, browser, SEO, perf, network audit
+npx vite-node -c vitest.config.js scripts/requalify-accounts.mjs   # audit matrix re-run against the new account code
 ```
+
+`verify-all.sh` writes `docs/upgrade/verify-log.txt`; the matrix re-run writes
+`docs/audit/2026-12-12-remediation/requalify.json` and exits 1 if any of the 67 audited accounts is
+classified differently from an independent owner/executable/type check or shows a balance that is
+not the exact lamports value. (The baseline `docs/audit/2026-12-12-baseline/*.mjs` scripts contain
+sandbox paths and are kept as evidence only.)
 
 Then: check security headers on x1space.xyz (Base44 may not serve `vercel.json`), confirm Search
 Console sitemap status, and approve or edit the legal drafts.
