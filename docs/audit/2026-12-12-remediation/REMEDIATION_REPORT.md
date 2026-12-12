@@ -120,7 +120,9 @@ The continuation sandbox could not reach `rpc.mainnet.x1.xyz`, `rpc.x1galaxy.io`
 Any shell, Windows PowerShell included (Node 20 or newer):
 
 ```
-git fetch origin && git checkout main && git pull
+git fetch origin
+git checkout main
+git pull
 npm ci
 npm i --no-save playwright
 npx playwright install chromium
