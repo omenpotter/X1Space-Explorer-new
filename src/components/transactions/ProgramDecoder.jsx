@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { CopyButton, Pill } from '@/components/ds/Primitives';
 import { DASH, shortAddress } from '@/lib/format';
 import { createPageUrl } from '@/utils';
+import { exactDelta, isQuantity } from '@/lib/x1/lossless';
+import { isValidAddress as isValidAddressStrict, isValidSignature as isValidSignatureStrict } from '@/lib/x1/account/base58';
 
 // Everything in this file is derived from a transaction returned by the RPC.
 // Program names are attached only to the fixed, well-known native / SPL program ids below.
@@ -69,12 +71,14 @@ const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]+$/;
 const BASE58_MAP = Object.fromEntries([...BASE58].map((c, i) => [c, i]));
 
+/** A signature is base58 that decodes to exactly 64 bytes. */
 export function isValidSignature(value) {
-  return typeof value === 'string' && value.length >= 80 && value.length <= 90 && BASE58_RE.test(value);
+  return isValidSignatureStrict(value);
 }
 
+/** An address is base58 that decodes to exactly 32 bytes (length and alphabet alone are not enough). */
 export function isValidAddress(value) {
-  return typeof value === 'string' && value.length >= 32 && value.length <= 44 && BASE58_RE.test(value);
+  return isValidAddressStrict(value);
 }
 
 /** Base58 string -> bytes, or null when the string is not base58. */
@@ -123,7 +127,12 @@ export function formatUnits(value, decimals = 0, { sign = false } = {}) {
 
 /** Lamports -> XNT, exact to 9 decimals. Missing values render as a dash, never as 0. */
 export function formatXnt(lamports, opts) {
-  return typeof lamports === 'number' && Number.isFinite(lamports) ? formatUnits(Math.round(lamports), 9, opts) : DASH;
+  if (typeof lamports === 'bigint') return formatUnits(lamports, 9, opts);
+  if (typeof lamports !== 'number' || !Number.isFinite(lamports)) return DASH;
+  // A double beyond 2^53 has already lost its low digits (the RPC client returns bigint for those when asked to),
+  // so it is shown as approximate rather than with digits that look exact.
+  const text = formatUnits(Math.round(lamports), 9, opts);
+  return Number.isSafeInteger(Math.round(lamports)) ? text : `≈${text}`;
 }
 
 const view = (data) => new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -216,7 +225,7 @@ export function normalizeTransaction(tx) {
   const lamportDelta = (i) => {
     const pre = meta?.preBalances?.[i];
     const post = meta?.postBalances?.[i];
-    return Number.isFinite(pre) && Number.isFinite(post) ? { pre, post, delta: post - pre } : { pre: null, post: null, delta: null };
+    return isQuantity(pre) && isQuantity(post) ? { pre, post, delta: exactDelta(pre, post) } : { pre: null, post: null, delta: null };
   };
 
   const accounts = [

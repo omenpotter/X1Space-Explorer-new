@@ -3,6 +3,7 @@
 // optional TTL cache. Every RPC call in the app goes through here.
 import { X1_CONFIG } from './config';
 import { getCached, setCache } from '@/components/x1/RpcCache';
+import { parseJsonLossless } from './lossless';
 
 const endpoints = X1_CONFIG.rpcEndpoints;
 const cooldownUntil = new Array(endpoints.length).fill(0);
@@ -18,7 +19,45 @@ export class RpcError extends Error {
   }
 }
 
-async function post(endpoint, method, params, timeoutMs) {
+// Concurrency limit: a page that fans out many reads must not flood the public node.
+const MAX_CONCURRENT = 8;
+let active = 0;
+const waiting = [];
+function acquire() {
+  if (active < MAX_CONCURRENT) { active++; return Promise.resolve(); }
+  return new Promise((resolve) => waiting.push(resolve));
+}
+function release() {
+  const next = waiting.shift();
+  if (next) next(); else active--;
+}
+
+// Network identity: an endpoint is used only if its genesis hash is X1 mainnet's. The result is remembered per
+// endpoint, so the check costs one extra call per endpoint per visit. An unreachable endpoint is not marked wrong.
+const identity = new Map(); // endpoint -> 'ok' | 'wrong'
+async function verifyIdentity(endpoint, timeoutMs) {
+  if (!X1_CONFIG.genesisHash || identity.has(endpoint)) return identity.get(endpoint) !== 'wrong';
+  const hash = await post(endpoint, 'getGenesisHash', [], timeoutMs, { lossless: false });
+  identity.set(endpoint, hash === X1_CONFIG.genesisHash ? 'ok' : 'wrong');
+  return hash === X1_CONFIG.genesisHash;
+}
+export function __resetRpcClientForTests() {
+  identity.clear();
+  cooldownUntil.fill(0);
+  inflight.clear();
+  preferred = 0;
+}
+
+async function post(endpoint, method, params, timeoutMs, { lossless = false } = {}) {
+  await acquire();
+  try {
+    return await postUnlimited(endpoint, method, params, timeoutMs, lossless);
+  } finally {
+    release();
+  }
+}
+
+async function postUnlimited(endpoint, method, params, timeoutMs, lossless) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -29,7 +68,7 @@ async function post(endpoint, method, params, timeoutMs) {
       signal: controller.signal,
     });
     if (!res.ok) throw new RpcError(`RPC HTTP ${res.status}`, 'network');
-    const data = await res.json();
+    const data = lossless && typeof res.text === 'function' ? parseJsonLossless(await res.text()) : await res.json();
     if (data.error) throw new RpcError(data.error.message || 'RPC error', 'rpc');
     return data.result;
   } catch (err) {
@@ -40,7 +79,7 @@ async function post(endpoint, method, params, timeoutMs) {
   }
 }
 
-async function withFailover(method, params, timeoutMs) {
+async function withFailover(method, params, timeoutMs, lossless = false, attempt = 0) {
   let lastError = new RpcError('All RPC endpoints failed', 'network');
   // A node's own JSON-RPC answer (for example "Block not available for slot N") is the real
   // result of the request. If other endpoints are merely unreachable, report that answer
@@ -52,7 +91,12 @@ async function withFailover(method, params, timeoutMs) {
     .sort((a, b) => (cooldownUntil[a] > now ? 1 : 0) - (cooldownUntil[b] > now ? 1 : 0));
   for (const idx of order) {
     try {
-      const result = await post(endpoints[idx], method, params, timeoutMs);
+      if (!(await verifyIdentity(endpoints[idx], timeoutMs))) {
+        lastError = new RpcError(`Endpoint ${endpoints[idx]} is not X1 mainnet (genesis hash mismatch)`, 'network');
+        cooldownUntil[idx] = Date.now() + 10 * 60 * 1000;
+        continue;
+      }
+      const result = await post(endpoints[idx], method, params, timeoutMs, { lossless });
       preferred = idx;
       cooldownUntil[idx] = 0;
       return result;
@@ -64,7 +108,13 @@ async function withFailover(method, params, timeoutMs) {
       if (err.kind !== 'rpc') cooldownUntil[idx] = Date.now() + 15000;
     }
   }
-  throw nodeError || lastError;
+  if (nodeError) throw nodeError;
+  // Every endpoint was unreachable or timed out: one short retry covers a transient blip without hammering the node.
+  if (attempt < 1 && lastError.kind !== 'rpc') {
+    await new Promise((r) => setTimeout(r, 400));
+    return withFailover(method, params, timeoutMs, lossless, attempt + 1);
+  }
+  throw lastError;
 }
 
 /**
@@ -72,17 +122,18 @@ async function withFailover(method, params, timeoutMs) {
  * @param {any[]} [params]
  * @param {string|null} [cacheKey]  cache the result under this key
  * @param {'short'|'medium'|'long'} [cacheDuration]
- * @param {{ timeoutMs?: number }} [opts]
+ * @param {{ timeoutMs?: number, lossless?: boolean }} [opts]  lossless: integers beyond 2^53 come back as bigint
  */
 export async function rpcCall(method, params = [], cacheKey = null, cacheDuration = 'short', opts = {}) {
   if (cacheKey) {
     const cached = getCached(cacheKey);
     if (cached !== null && cached !== undefined) return cached;
   }
-  const key = method + ':' + JSON.stringify(params);
+  const lossless = opts.lossless === true;
+  const key = (lossless ? 'L:' : '') + method + ':' + JSON.stringify(params);
   let pending = inflight.get(key);
   if (!pending) {
-    pending = withFailover(method, params, opts.timeoutMs ?? X1_CONFIG.rpcTimeoutMs).finally(() => inflight.delete(key));
+    pending = withFailover(method, params, opts.timeoutMs ?? X1_CONFIG.rpcTimeoutMs, lossless).finally(() => inflight.delete(key));
     inflight.set(key, pending);
   }
   const result = await pending;

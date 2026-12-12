@@ -1,0 +1,57 @@
+{
+ "splMints": {
+  "count": 25382,
+  "sample": [
+   "12VeKUaQT2YGRJ3xg7fxfCN46ksTxXe31qgyCctFW6Z",
+   "13BWMkSSBtCx5WckNKDfAACnQE9KyZWKJDqgtiR4xA8",
+   "16QM3Szq5UCaxuLU5TVR9icWjcfg1PUozFKx5ZLqX9W",
+   "16VAiWsnAL8ewiCZNtJ2h2npXQA8yzmuSE5AdGwKRDK",
+   "17J73RtNjC4AUZGUGyEUxnb3qdPFGLqiyuoC1NGB8tj",
+   "19BuhRhYRbAVNTLhHK11wdHsVmEJ6k8ubbT2UDUdPM5",
+   "19SWMn4wGnFnEV9YpbUdcLZyMTGiEKBfW4T9sitx5C9",
+   "1HfEtwAnHUVaTWNu5ubZPvBWiuK96ENw89L9roSTsbs",
+   "1JJAqujrNCDHxSrLMQuGxTWNpL3xRt1ikko1AsMNWE4",
+   "1JJihDBm3BjUGBtAFtc3EeHDAyYKJsiZCSupjmXAHyP",
+   "1L4KaKvdWgQor4ahi6aRtWdDhpKcW3CNN6pfsmQAP6D",
+   "1Lk1M2gZnBmEk5H3FASQRa9Hkaum61xqUJwuQEC4b3x"
+  ]
+ },
+ "splTokAcct": {
+  "count": 66388,
+  "sample": []
+ },
+ "stake": {
+  "count": 7987,
+  "sample": [
+   "13in3YQPN1KGTFV8fAng1sNkjypAreihvzKHjuud4cS",
+   "19oQNWQqNZrvVfaqUjcBKAdFG7xtfx3Zsk7VJ6hAFy6",
+   "1FQZjSZ2Pb5z5DKKs6gfUWGDjrEaB2UyXYwWjct7nMG",
+   "1JFjK6CwDBY4kR9xLJV8thQHX7KWAKcfUizFdV94PBs",
+   "1b1r4kdru3fJoZy1UcXtWEoGsoxmwAk9zxcEaWQX7EJ",
+   "1dZNYLuyx25bjFCDiMFszsZtZzSKBP118X1s7BjwRtW",
+   "1teY93eUktmutcAGEXRFA3nsRp9mQj9tCgNJTJnjSSS",
+   "1twDu33BhenDxM85CuP4zkGP6p35wTase6QuoEqoHXW",
+   "1vL74vuXbKHkgdcbdsEw1y29zHngvDuBKpK9DtjYxt6",
+   "1wkmvwmHQJqWFvnLd8q2STWdR2ySTvtxfYkp6EgrVAB",
+   "121jEWsKbsdzGTBY4itigSDkzi5qgaVcp496BJZKBoYH",
+   "126YYyq9JHbbur8zXYxGHPo1H2z1feSwU2X2LXyddCzd"
+  ]
+ },
+ "t22mints": {
+  "count": 2063,
+  "sample": [
+   "1298s82z9s8ejJLEcGf1ZJfK35Q3oyqM6M5oABVAAmKx",
+   "13BQa8DmnPhCc5vYEtFAFeZ9999vd1P3MULmDnKtgxac",
+   "13RwfTiPpyGzCazQxcE3KgLxqCDWochE4b95BfCbayNL",
+   "13VHU7vkwJm864MhJACoXbUPbfKF4vSEro8mumcTRs4N",
+   "13asqRXPBqTpvkKwRtqYwRymcPPCSRxJAbs6kY4wcbzx",
+   "14Z5cH6YCYx7Wk5QVmNWeusAGgzgbXa54oPnbefrSPe8",
+   "5RKaD5g8pgViqJxMYcDwWwtPSDDxf7gD4jnDsD3KNty",
+   "5Yprku3uL8cu6FDUCoKUXfva8FMVpwZFXjuMWXFCW4d",
+   "6Dykt99LG7rh83wb1FXgJcaRptThJeugrEj1a7GPNEr",
+   "7S6mUnEPUXwqo5vpH3gFjc8Yj6Ho1QdsfgGNAbkZ9Df",
+   "7ZVeAF7KHTLJFjxchxTCVXEMyA6X8vPvQVBvKyZsdAJ",
+   "7jP6rm8zEd2kLgt1vRTzmA11MmbhypHRdU1VyZPripp"
+  ]
+ }
+}

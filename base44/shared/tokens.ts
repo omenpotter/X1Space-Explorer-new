@@ -42,6 +42,8 @@ export interface TokenRow {
   kind: TokenKind;
   decimals: number | null;
   supply: number | null;
+  /** Exact on-chain total supply in base units (decimal string); `supply` is a rounded UI number. */
+  supplyRaw: string | null;
   name: string | null;
   symbol: string | null;
   metadataSource: 'token-2022' | 'metaplex' | 'xdex' | 'x1ninja' | null;
@@ -52,9 +54,15 @@ export interface TokenRow {
   priceChange24h: number | null;
   liquidityUsd: number | null;
   volume24hUsd: number | null;
+  /** Market cap as reported by X1 Ninja (third party; its circulating-supply method is not verified here). Null otherwise. */
   marketCapUsd: number | null;
-  marketCapSource: 'supply x price' | 'x1ninja' | null;
+  marketCapSource: 'x1ninja' | null;
+  /** Fully diluted valuation: TOTAL on-chain supply x price. Not a circulating market cap. */
+  fdvUsd: number | null;
+  fdvSource: 'total supply x price' | null;
+  /** Holder count as reported by X1 Ninja. Third-party, not an on-chain count; may count token accounts or owners. */
   holders: number | null;
+  holdersSource: 'x1ninja' | null;
 }
 
 export interface SourceStatus {
@@ -67,7 +75,8 @@ export interface SourceStatus {
 export interface ChainRec {
   program: 0 | 1; // 0 = SPL Token, 1 = Token-2022
   decimals: number;
-  supply: number; // UI amount
+  supply: number; // UI amount (rounded)
+  raw: string; // exact supply in base units
   nft: boolean; // 0 decimals and a supply of at most 1
   name: string | null;
   symbol: string | null;
@@ -99,7 +108,7 @@ export async function discoverMints(rpc: RpcCall): Promise<Map<string, ChainRec>
     for (const a of list) {
       const d = decodeMintSlice(a?.account?.data?.[0] ?? '');
       if (!d || !d.initialized || !isAddress(a.pubkey)) continue;
-      mints.set(a.pubkey, { program, decimals: d.decimals, supply: uiSupply(d.supply, d.decimals), nft: d.decimals === 0 && d.supply <= 1n, name: null, symbol: null, ms: 0 });
+      mints.set(a.pubkey, { program, decimals: d.decimals, supply: uiSupply(d.supply, d.decimals), raw: d.supply.toString(), nft: d.decimals === 0 && d.supply <= 1n, name: null, symbol: null, ms: 0 });
     }
   };
 
@@ -149,7 +158,7 @@ function recFromParsedMint(info: any, program: 0 | 1): ChainRec | null {
   const meta = (info.extensions || []).find((e: any) => e?.extension === 'tokenMetadata')?.state;
   const name = typeof meta?.name === 'string' ? cleanString(meta.name, 64) : '';
   const symbol = typeof meta?.symbol === 'string' ? cleanString(meta.symbol, 16) : '';
-  return { program, decimals, supply: uiSupply(raw, decimals), nft: decimals === 0 && raw <= 1n, name: name || null, symbol: symbol || null, ms: name || symbol ? 1 : 0 };
+  return { program, decimals, supply: uiSupply(raw, decimals), raw: raw.toString(), nft: decimals === 0 && raw <= 1n, name: name || null, symbol: symbol || null, ms: name || symbol ? 1 : 0 };
 }
 
 /** The slice starts at the mint (32 bytes), then name (length-prefixed) and symbol. */
@@ -269,15 +278,10 @@ export function buildRow(mint: string, c: ChainRec | undefined, market: Market):
 
   const priceUsd = best?.side.priceUsd ?? nbest?.priceUsd ?? null;
   const supply = c && !isNative ? c.supply : null;
-  let marketCapUsd: number | null = null;
-  let marketCapSource: TokenRow['marketCapSource'] = null;
-  if (supply !== null && priceUsd !== null && supply > 0) {
-    marketCapUsd = supply * priceUsd;
-    marketCapSource = 'supply x price';
-  } else if (nbest?.marketCapUsd != null) {
-    marketCapUsd = nbest.marketCapUsd;
-    marketCapSource = 'x1ninja';
-  }
+  // Total supply x price is a fully diluted valuation, not a market cap, so it is never labelled as one.
+  const fdvUsd = supply !== null && priceUsd !== null && supply > 0 ? supply * priceUsd : null;
+  const marketCapUsd = nbest?.marketCapUsd ?? null;
+  const marketCapSource: TokenRow['marketCapSource'] = marketCapUsd !== null ? 'x1ninja' : null;
 
   let name = c?.name ?? null;
   let symbol = c?.symbol ?? null;
@@ -303,6 +307,7 @@ export function buildRow(mint: string, c: ChainRec | undefined, market: Market):
     kind,
     decimals: c?.decimals ?? nbest?.base.decimals ?? null,
     supply,
+    supplyRaw: c && !isNative ? c.raw ?? null : null,
     name,
     symbol,
     metadataSource,
@@ -315,7 +320,10 @@ export function buildRow(mint: string, c: ChainRec | undefined, market: Market):
     volume24hUsd: volume ?? nbest?.volume24hUsd ?? null,
     marketCapUsd,
     marketCapSource,
+    fdvUsd,
+    fdvSource: fdvUsd !== null ? 'total supply x price' : null,
     holders: nbest?.holders ?? null,
+    holdersSource: nbest?.holders != null ? 'x1ninja' : null,
   };
 }
 
@@ -384,7 +392,7 @@ async function buildSnapshot(ctx: TokenCtx): Promise<Snapshot> {
   };
 }
 
-export const SORT_KEYS = ['liquidity', 'volume', 'marketCap', 'price', 'change', 'holders', 'supply', 'name'] as const;
+export const SORT_KEYS = ['liquidity', 'volume', 'marketCap', 'fdv', 'price', 'change', 'holders', 'supply', 'name'] as const;
 export type SortKey = typeof SORT_KEYS[number];
 export const KIND_FILTERS = ['fungible', 'nft', 'lp', 'all'] as const;
 export const PROGRAM_FILTERS = ['all', 'spl-token', 'token-2022'] as const;
@@ -404,6 +412,7 @@ const rowSort: Record<SortKey, (t: TokenRow) => number | string | null> = {
   liquidity: (t) => t.liquidityUsd,
   volume: (t) => t.volume24hUsd,
   marketCap: (t) => t.marketCapUsd,
+  fdv: (t) => t.fdvUsd,
   price: (t) => t.priceUsd,
   change: (t) => t.priceChange24h,
   holders: (t) => t.holders,
@@ -565,9 +574,11 @@ export async function getTokenDetail(ctx: TokenCtx, mint: string) {
 
   const decimals = info ? Number(info.decimals) : row.decimals;
   let supply = row.supply;
+  let supplyRaw = row.supplyRaw;
   if (info && mint !== NATIVE_MINT) {
     try {
       supply = uiSupply(BigInt(info.supply), Number(info.decimals));
+      supplyRaw = BigInt(info.supply).toString();
     } catch { /* keep the row value */ }
   }
   const top = Array.isArray(largest?.value)
@@ -582,6 +593,7 @@ export async function getTokenDetail(ctx: TokenCtx, mint: string) {
     ...row,
     decimals,
     supply,
+    supplyRaw,
     priceChange24h: row.priceChange24h ?? change?.h24 ?? null,
     priceChanges: change,
     mintAuthority: info ? info.mintAuthority ?? null : undefined,

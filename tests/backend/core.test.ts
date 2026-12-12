@@ -177,3 +177,41 @@ describe('http', () => {
     }
   });
 });
+
+import { normalizePool as normalizePoolForNulls } from '../../base44/shared/xdex.ts';
+describe('XDEX pool normalisation never substitutes zero for missing market data (Phase 10)', () => {
+  const POOL = 'Vote111111111111111111111111111111111111111';
+  const MINT_1 = 'So11111111111111111111111111111111111111112';
+  const MINT_2 = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  const base = { pool_address: POOL, token1_address: MINT_1, token2_address: MINT_2 };
+
+  it('missing, empty, null and non-numeric values stay null', () => {
+    const p = normalizePoolForNulls({ ...base, tvl: undefined, txns_24h: '', apr_24h: null, token1_price: 'n/a', token2_price: NaN, token1_volume_usd_24h: Infinity });
+    expect(p).not.toBeNull();
+    expect(p!.tvlUsd).toBeNull();
+    expect(p!.txns24h).toBeNull();
+    expect(p!.apr24h).toBeNull();
+    expect(p!.lpHolders).toBeNull();
+    expect(p!.token1.priceUsd).toBeNull();
+    expect(p!.token2.priceUsd).toBeNull();
+    expect(p!.token1.volumeUsd24h).toBeNull();
+  });
+
+  it('a genuine zero is kept as zero, and numeric strings are read', () => {
+    const p = normalizePoolForNulls({ ...base, tvl: 0, token1_price: '1.25', token2_volume_usd_24h: '0' });
+    expect(p!.tvlUsd).toBe(0);
+    expect(p!.token1.priceUsd).toBe(1.25);
+    expect(p!.token2.volumeUsd24h).toBe(0);
+  });
+
+  it('rejects pools whose pool or mint addresses are not valid', () => {
+    expect(normalizePoolForNulls({ ...base, pool_address: 'not-an-address' })).toBeNull();
+    expect(normalizePoolForNulls({ ...base, token2_address: '' })).toBeNull();
+  });
+
+  it('drops unsafe logo URLs instead of passing them through', () => {
+    const p = normalizePoolForNulls({ ...base, token1_logo: 'javascript:alert(1)', token2_logo: 'http://insecure.example/x.png' });
+    expect(p!.token1.logo).toBeNull();
+    expect(p!.token2.logo).toBeNull();
+  });
+});

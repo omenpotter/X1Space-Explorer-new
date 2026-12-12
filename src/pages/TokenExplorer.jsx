@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Coins, ExternalLink, Search, ShieldAlert, ShieldCheck, Star, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import PageHeader from '@/components/shell/PageHeader';
@@ -10,6 +10,7 @@ import { api } from '@/lib/x1/api';
 import { X1_CONFIG } from '@/lib/x1/config';
 import { compact, integer, percent, shortAddress, usd } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { formatUnits } from '@/components/transactions/ProgramDecoder';
 
 const PAGE_SIZE = 50;
 const KINDS = [
@@ -28,7 +29,8 @@ const COLUMNS = [
   { key: 'change', label: '24h', className: 'hidden md:table-cell' },
   { key: 'liquidity', label: 'Liquidity', className: 'hidden sm:table-cell' },
   { key: 'volume', label: 'Volume 24h', className: 'hidden lg:table-cell' },
-  { key: 'marketCap', label: 'Market cap', className: 'hidden md:table-cell' },
+  { key: 'fdv', label: 'FDV', title: 'Fully diluted valuation: total supply × price', className: 'hidden md:table-cell' },
+  { key: 'marketCap', label: 'Market cap (reported)', title: 'As reported by X1 Ninja (third party)', className: 'hidden lg:table-cell' },
   { key: 'supply', label: 'Supply', className: 'hidden xl:table-cell' },
 ];
 const SOURCE_LABEL = { chain: 'On-chain index', xdex: 'XDEX', x1ninja: 'X1 Ninja' };
@@ -177,9 +179,10 @@ function TokenDetail({ mint, onClose }) {
                 <p className="mt-1 text-xs"><Change value={t.priceChange24h} reason="No 24h change available for this token" /> <span className="text-ink-faint">24h</span></p>
               </div>
               <div className="rounded-lg border border-line bg-surface-2 p-3">
-                <p className="eyebrow">Market cap</p>
-                <p className="mt-1 font-display text-xl font-semibold tabular">{t.marketCapUsd === null ? <Unavailable reason="Needs both a price and an on-chain supply" /> : usd(t.marketCapUsd)}</p>
-                <p className="mt-1 text-xs text-ink-faint">{t.marketCapSource === 'supply x price' ? 'Total supply × price' : t.marketCapSource === 'x1ninja' ? 'Reported by X1 Ninja' : 'Not available'}</p>
+                <p className="eyebrow">Fully diluted valuation</p>
+                <p className="mt-1 font-display text-xl font-semibold tabular">{t.fdvUsd === null ? <Unavailable reason="Needs both a price and an on-chain supply" /> : usd(t.fdvUsd)}</p>
+                <p className="mt-1 text-xs text-ink-faint">Total supply × price. Not a circulating market cap.</p>
+                <p className="mt-2 text-xs text-ink-muted">Market cap: {t.marketCapUsd === null ? 'not available (no reliable circulating supply)' : <><span className="tabular">{usd(t.marketCapUsd)}</span> as reported by X1 Ninja (third party, method not verified)</>}</p>
               </div>
             </div>
 
@@ -188,7 +191,8 @@ function TokenDetail({ mint, onClose }) {
             <section aria-labelledby="td-onchain">
               <h3 id="td-onchain" className="eyebrow mb-1">On-chain facts</h3>
               <dl className="divide-y divide-line/60">
-                <DetailRow label="Total supply">{t.supply === null ? <Unavailable reason="Supply could not be read from chain" /> : <span className="tabular">{compact(t.supply)}{t.symbol ? ` ${t.symbol}` : ''}</span>}</DetailRow>
+                <DetailRow label="Total supply">{t.supply === null ? <Unavailable reason="Supply could not be read from chain" /> : <span className="tabular" title={t.supplyRaw ? `${t.supplyRaw} base units` : undefined}>{t.supplyRaw !== null && t.supplyRaw !== undefined && t.decimals !== null ? formatUnits(BigInt(t.supplyRaw), t.decimals) : compact(t.supply)}{t.symbol ? ` ${t.symbol}` : ''}</span>}</DetailRow>
+                <DetailRow label="Verify on chain"><Link to={`/addresslookup?address=${encodeURIComponent(t.mint)}`} className="text-brand hover:underline">Open the mint account</Link></DetailRow>
                 <DetailRow label="Decimals">{t.decimals ?? <Unavailable />}</DetailRow>
                 <DetailRow label="Mint authority"><AddressValue value={t.mintAuthority} /></DetailRow>
                 <DetailRow label="Freeze authority"><AddressValue value={t.freezeAuthority} /></DetailRow>
@@ -202,7 +206,7 @@ function TokenDetail({ mint, onClose }) {
               <dl className="divide-y divide-line/60">
                 <DetailRow label="Pool liquidity (TVL)">{t.liquidityUsd === null ? <Unavailable reason="No DEX pool" /> : usd(t.liquidityUsd)}</DetailRow>
                 <DetailRow label="Volume 24h">{t.volume24hUsd === null ? <Unavailable reason="No DEX pool" /> : usd(t.volume24hUsd)}</DetailRow>
-                <DetailRow label="Holders">{t.holders === null ? <Unavailable reason="Holder counts need X1 Ninja market data, which is not connected" /> : integer(t.holders)}</DetailRow>
+                <DetailRow label="Holders">{t.holders === null ? <Unavailable reason="Holder counts need X1 Ninja market data, which is not connected. The mint account page can count holders on chain." /> : <span title="Reported by X1 Ninja. Third-party figure, not an independently verified on-chain count.">{integer(t.holders)} <span className="text-xs text-ink-faint">per X1 Ninja (unverified)</span></span>}</DetailRow>
                 {t.priceChanges && (
                   <DetailRow label="Price change">
                     <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs">
@@ -460,7 +464,7 @@ export default function TokenExplorer() {
                   </th>
                   {COLUMNS.map((c) => (
                     <th key={c.key} scope="col" className={cn('!text-right', c.className)} aria-sort={query.sort === c.key ? (query.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" onClick={() => sortBy(c.key)} className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-ink">
+                      <button type="button" title={c.title} onClick={() => sortBy(c.key)} className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-ink">
                         {c.label} {query.sort === c.key && (query.dir === 'asc' ? <ArrowUp className="h-3 w-3" aria-hidden="true" /> : <ArrowDown className="h-3 w-3" aria-hidden="true" />)}
                       </button>
                     </th>
@@ -495,7 +499,8 @@ export default function TokenExplorer() {
                       <td className="hidden text-right md:table-cell">{t.priceUsd === null ? <Unavailable reason={noMarket} /> : <Change value={t.priceChange24h} reason={changeReason} />}</td>
                       <td className="hidden text-right tabular text-ink-soft sm:table-cell">{t.liquidityUsd === null ? <Unavailable reason={noMarket} /> : usd(t.liquidityUsd)}</td>
                       <td className="hidden text-right tabular text-ink-soft lg:table-cell">{t.volume24hUsd === null ? <Unavailable reason={noMarket} /> : usd(t.volume24hUsd)}</td>
-                      <td className="hidden text-right tabular text-ink-soft md:table-cell">{t.marketCapUsd === null ? <Unavailable reason="Needs both a price and an on-chain supply" /> : usd(t.marketCapUsd)}</td>
+                      <td className="hidden text-right tabular text-ink-soft md:table-cell">{t.fdvUsd === null ? <Unavailable reason="Needs both a price and an on-chain supply" /> : usd(t.fdvUsd)}</td>
+                      <td className="hidden text-right tabular text-ink-soft lg:table-cell">{t.marketCapUsd === null ? <Unavailable reason="No reliable circulating-supply market cap" /> : usd(t.marketCapUsd)}</td>
                       <td className="hidden text-right tabular text-ink-muted xl:table-cell">{t.supply === null ? <Unavailable reason="Supply not available" /> : compact(t.supply)}</td>
                     </tr>
                   );

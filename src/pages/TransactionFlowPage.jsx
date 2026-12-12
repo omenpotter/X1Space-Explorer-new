@@ -14,6 +14,7 @@ import TransactionFlow from '@/components/transactions/TransactionFlow';
 import { PROGRAM_IDS, TX_TYPES, addressUrl, formatUnits, formatXnt, getProgramInfo, isValidAddress, isValidSignature, normalizeTransaction } from '@/components/transactions/ProgramDecoder';
 import { rpcCall } from '@/lib/x1/rpcClient';
 import { DASH, integer, shortAddress, timeAgo } from '@/lib/format';
+import { isQuantity } from '@/lib/x1/lossless';
 import { createPageUrl } from '@/utils';
 
 // Per-address cap on fetched transactions: one signature page, then one getTransaction per signature.
@@ -337,7 +338,7 @@ export default function TransactionFlowPage() {
         if (cancelled) return;
         const sigs = Array.isArray(signatures) ? signatures.slice(0, MAX_TRANSACTIONS) : [];
         if (sigs.length === 0) {
-          setState({ status: 'empty', balance: Number.isFinite(balanceRes?.value) ? balanceRes.value : null });
+          setState({ status: 'empty', balance: isQuantity(balanceRes?.value) ? balanceRes.value : null });
           return;
         }
 
@@ -376,7 +377,7 @@ export default function TransactionFlowPage() {
         setState({
           status: 'ready',
           mode: 'address',
-          result: { address: query, records, flowData: aggregate(records, query), balance: Number.isFinite(balanceRes?.value) ? balanceRes.value : null, signaturesReturned: sigs.length, failedFetches, missing },
+          result: { address: query, records, flowData: aggregate(records, query), balance: isQuantity(balanceRes?.value) ? balanceRes.value : null, signaturesReturned: sigs.length, failedFetches, missing },
         });
       } catch (err) {
         if (!cancelled) setState({ status: 'error', message: err?.message || 'The X1 RPC did not respond.' });

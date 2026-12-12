@@ -79,12 +79,12 @@ export async function getLatestBlockhash() {
 
 // Get account balance
 export async function getBalance(address) {
-  return await rpcCall('getBalance', [address]);
+  return await rpcCall('getBalance', [address], null, 'short', { lossless: true });
 }
 
 // Get account info
 export async function getAccountInfo(address) {
-  return await rpcCall('getAccountInfo', [address, { encoding: 'jsonParsed' }]);
+  return await rpcCall('getAccountInfo', [address, { encoding: 'jsonParsed' }], null, 'short', { lossless: true });
 }
 
 // Get stake accounts for address
@@ -147,16 +147,12 @@ export async function getTransactionCount() {
 
 // Get signatures for address (recent transactions)
 export async function getSignaturesForAddress(address, options = {}) {
-  try {
-    const result = await rpcCall('getSignaturesForAddress', [
-      address,
-      { limit: options.limit || 20, ...options }
-    ]);
-    return result || [];
-  } catch (e) {
-    console.error('getSignaturesForAddress error:', e);
-    return [];
-  }
+  // Errors propagate: an RPC failure must never read as "this address has no history".
+  const result = await rpcCall('getSignaturesForAddress', [
+    address,
+    { limit: options.limit || 20, ...options }
+  ]);
+  return result || [];
 }
 
 // Get transaction details
@@ -164,7 +160,7 @@ export async function getTransaction(signature) {
   return await rpcCall('getTransaction', [
     signature,
     { encoding: 'json', maxSupportedTransactionVersion: 0 }
-  ]);
+  ], null, 'short', { lossless: true });
 }
 
 // Get confirmed signatures (recent transactions globally)

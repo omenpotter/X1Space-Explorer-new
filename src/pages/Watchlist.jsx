@@ -436,7 +436,7 @@ function AddressesTab() {
       const latest = signatures.status === 'fulfilled' && Array.isArray(signatures.value) ? signatures.value[0] : undefined;
       return [address, {
         // null means the RPC did not answer; it is never shown as a zero balance.
-        balance: isNum(lamports) ? lamports / LAMPORTS_PER_XNT : null,
+        balance: isNum(lamports) || typeof lamports === 'bigint' ? Number(lamports) / LAMPORTS_PER_XNT : null,
         activity: signatures.status !== 'fulfilled' ? 'unknown' : latest ? 'found' : 'none',
         lastTx: isNum(latest?.blockTime) ? latest.blockTime * 1000 : null,
       }];

@@ -121,3 +121,27 @@ describe('sitemaps', () => {
     }
   });
 });
+
+describe('indexing closure (D5, D6)', () => {
+  const indexable = Object.keys(PAGE_TITLES).filter((p) => !NOINDEX.has(p) && p !== 'ValidatorDetail' && p !== 'Dashboard');
+  it('every indexable page is in the pages sitemap', () => {
+    const xml = fs.readFileSync('public/sitemap-pages.xml', 'utf8');
+    for (const p of indexable) expect(xml, p).toContain(`<loc>https://x1space.xyz/${p}</loc>`);
+  });
+  it('llms.txt lists the Glossary and every guide page it links to is a real indexable page', () => {
+    const txt = fs.readFileSync('public/llms.txt', 'utf8');
+    expect(txt).toContain('https://x1space.xyz/Glossary');
+    for (const [, path] of txt.matchAll(/\]\(https:\/\/x1space\.xyz\/([A-Za-z]+)\)/g)) expect(indexable, path).toContain(path);
+  });
+  it('account, transaction and block views are never indexable, whatever the address', () => {
+    for (const page of ['AddressLookup', 'TransactionDetail', 'BlockDetail', 'TransactionFlowPage']) {
+      const m = metaFor(`/${page}`, true, '?address=' + 'A'.repeat(44));
+      expect(m.robots).toMatch(/noindex/);
+    }
+  });
+  it('robots.txt keeps private routes out and points at the sitemap index', () => {
+    const r = fs.readFileSync('public/robots.txt', 'utf8');
+    for (const p of ['/OAuthConsent', '/CustomDashboard', '/PortfolioTracker', '/Watchlist', '/functions/']) expect(r).toContain(`Disallow: ${p}`);
+    expect(r).toContain('Sitemap: https://x1space.xyz/sitemap.xml');
+  });
+});

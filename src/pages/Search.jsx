@@ -9,18 +9,15 @@ import X1Rpc from '@/components/x1/X1RpcService';
 import { api } from '@/lib/x1/api';
 import { compact, integer, shortAddress, timeAgo, usd } from '@/lib/format';
 import { createPageUrl } from '@/utils';
+import { formatXnt } from '@/components/transactions/ProgramDecoder';
+import { isQuantity } from '@/lib/x1/lossless';
+import { isValidAddress, isValidSignature } from '@/lib/x1/account/base58';
+import { loadAccount } from '@/lib/x1/account/loader';
+import { rpcCall } from '@/lib/x1/rpcClient';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 const MAX_QUERY = 100;
 const VALIDATOR_MATCH_LIMIT = 10;
-
-const PROGRAMS = {
-  system: '11111111111111111111111111111111',
-  vote: 'Vote111111111111111111111111111111111111111',
-  stake: 'Stake11111111111111111111111111111111111111',
-  token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-  token2022: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
-};
 
 const GROUP_TITLES = {
   block: 'Block',
@@ -36,23 +33,11 @@ function planLookups(q) {
   if (!q) return groups;
   if (/^\d{1,12}$/.test(q)) groups.push('block');
   if (BASE58.test(q)) {
-    if (q.length >= 80 && q.length <= 90) groups.push('transaction');
-    if (q.length >= 32 && q.length <= 44) groups.push('account', 'validators');
+    if (isValidSignature(q)) groups.push('transaction');
+    if (isValidAddress(q)) groups.push('account', 'validators');
   }
   if (groups.length === 0 && q.length >= 2 && q.length <= 64) groups.push('tokens', 'validators');
   return groups;
-}
-
-function describeAccount(value) {
-  const owner = value.owner;
-  const parsedType = value.data?.parsed?.type;
-  if (value.executable) return { kind: 'program', label: 'Program (executable)' };
-  if ((owner === PROGRAMS.token || owner === PROGRAMS.token2022) && parsedType === 'mint') return { kind: 'mint', label: owner === PROGRAMS.token2022 ? 'Token mint (Token-2022)' : 'Token mint' };
-  if ((owner === PROGRAMS.token || owner === PROGRAMS.token2022) && parsedType === 'account') return { kind: 'token-account', label: 'Token account' };
-  if (owner === PROGRAMS.vote) return { kind: 'vote', label: 'Vote account' };
-  if (owner === PROGRAMS.stake) return { kind: 'stake', label: 'Stake account' };
-  if (owner === PROGRAMS.system) return { kind: 'wallet', label: 'System wallet' };
-  return { kind: 'other', label: 'Program-owned account' };
 }
 
 const LOOKUPS = {
@@ -94,16 +79,13 @@ const LOOKUPS = {
   },
 
   async account(q) {
-    const [info, balance] = await Promise.allSettled([X1Rpc.getAccountInfo(q), X1Rpc.getBalance(q)]);
-    if (info.status === 'rejected') {
-      // A string that is base58 but not a valid 32-byte key is rejected by the node.
-      if (info.reason?.kind === 'rpc') return { found: false, address: q, reason: 'The RPC does not accept this as an address.' };
-      throw info.reason;
-    }
-    const value = info.value?.value ?? null;
-    const lamports = balance.status === 'fulfilled' && typeof balance.value?.value === 'number' ? balance.value.value : typeof value?.lamports === 'number' ? value.lamports : null;
-    if (!value) return { found: false, address: q, lamports };
-    return { found: true, address: q, lamports, owner: value.owner, ...describeAccount(value) };
+    // The same classifier the account page uses, so a search result and its detail page never disagree.
+    const res = await loadAccount(q, rpcCall);
+    if (res.status === 'invalid') return { found: false, address: q, reason: 'This is not a valid address: it does not decode to 32 bytes.' };
+    if (res.status === 'error') throw new Error(res.error);
+    const c = res.classification;
+    if (c.kind === 'nonexistent') return { found: false, address: q, lamports: c.lamports };
+    return { found: true, address: q, lamports: c.lamports, owner: c.ownerProgram?.id, kind: c.kind, label: c.label };
   },
 
   async validators(q) {
@@ -124,8 +106,8 @@ const LOOKUPS = {
 };
 
 function xnt(lamports) {
-  if (typeof lamports !== 'number' || !Number.isFinite(lamports)) return '—';
-  return `${(lamports / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} XNT`;
+  if (!isQuantity(lamports)) return '—';
+  return `${formatXnt(lamports)} XNT`; // exact: bigint lamports are never converted to a double
 }
 
 function when(blockTime) {
@@ -207,7 +189,7 @@ function AccountResult({ data }) {
         <ResultLink to={`${createPageUrl('AddressLookup')}?address=${data.address}`} label="Open address details">
           <span className="flex flex-wrap items-center gap-2">
             <span className="mono min-w-0 break-all text-sm text-ink">{data.address}</span>
-            <Pill tone={data.kind === 'mint' ? 'brand' : 'neutral'}>{data.label}</Pill>
+            <Pill tone={data.kind === 'mint' ? 'violet' : data.kind === 'wallet' ? 'brand' : 'neutral'}>{data.label}</Pill>
           </span>
           <Facts items={[`Balance ${xnt(data.lamports)}`, `Owner program ${shortAddress(data.owner, 6, 6)}`]} />
         </ResultLink>
