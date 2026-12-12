@@ -169,15 +169,27 @@ if (!ONLY || ONLY.includes('TokenExplorer')) {
     await page.keyboard.press('Escape');
   });
   await check('tokens: kind and program filters change the result set', async () => {
+    // A filter combination can legitimately match nothing, which hides the pagination bar and shows the empty
+    // state instead. Read whichever of the two is showing, and fail on an error state.
+    const summary = async () => {
+      await page.waitForTimeout(2500);
+      await page.waitForFunction(() => document.querySelector('nav[aria-label="Pagination"]') || /No tokens match/.test(document.querySelector('main')?.innerText || '') || document.querySelector('main [role="alert"]'), null, { timeout: 30000 });
+      return page.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="Pagination"]');
+        if (nav) return nav.innerText.split('\n')[0];
+        if (/No tokens match/.test(document.querySelector('main')?.innerText || '')) return 'no matches';
+        return 'ERROR: ' + (document.querySelector('main [role="alert"]')?.innerText || '').replace(/\s+/g, ' ').slice(0, 100);
+      });
+    };
     await page.getByLabel('Search tokens by name, symbol or mint address').fill('');
+    const base = await summary();
     await page.getByRole('button', { name: 'NFTs' }).click();
-    await page.waitForTimeout(2500);
-    const a = await page.locator('nav[aria-label="Pagination"]').innerText();
+    const a = await summary();
     await page.getByLabel('Token program').selectOption('token-2022');
-    await page.waitForTimeout(2500);
-    const b = await page.locator('nav[aria-label="Pagination"]').innerText();
-    expect(a !== b, 'pagination did not change');
-    return `${a.split('\n')[0]} -> ${b.split('\n')[0]}`;
+    const b = await summary();
+    expect(![base, a, b].some((x) => x.startsWith('ERROR')), `error state: ${base} | ${a} | ${b}`);
+    expect(base !== a || a !== b, `filters did not change the results: ${base} | ${a} | ${b}`);
+    return `${base} -> NFTs ${a} -> Token-2022 ${b}`;
   });
   await check('tokens: no page errors', async () => expect(errors.length === 0, errors.join(' | ')));
   await context.close();
@@ -345,6 +357,9 @@ if (!ONLY) {
     await page.waitForURL(/TokenExplorer|tokenexplorer/i, { timeout: 8000 });
   });
   await check('shell: active page is marked in navigation', async () => {
+    // Pages load lazily and the router keeps the previous page on screen until the new one is ready,
+    // so wait for the navigation to settle before reading which item is marked.
+    await page.waitForFunction(() => /Tokens/.test(document.querySelector('nav[aria-label="Main"] a[aria-current="page"]')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
     const current = await page.locator('nav[aria-label="Main"] a[aria-current="page"]').innerText();
     expect(/Tokens/.test(current), `current=${current}`);
   });

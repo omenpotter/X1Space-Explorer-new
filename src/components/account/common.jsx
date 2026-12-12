@@ -11,8 +11,11 @@ export function Row({ label, children, hint }) {
   return (
     <div className="min-w-0">
       <dt className="eyebrow">{label}</dt>
-      <dd className="mt-1 min-w-0 break-words text-sm text-ink">{children}</dd>
-      {hint ? <p className="mt-0.5 text-xs text-ink-faint">{hint}</p> : null}
+      <dd className="mt-1 min-w-0 break-words text-sm text-ink">
+        {children}
+        {/* Inside the dd: a definition list group may hold only dt and dd elements (axe definition-list). */}
+        {hint ? <span className="mt-0.5 block text-xs text-ink-faint">{hint}</span> : null}
+      </dd>
     </div>
   );
 }

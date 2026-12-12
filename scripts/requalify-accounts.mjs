@@ -5,7 +5,9 @@
 // For every address in docs/audit/2026-12-12-baseline/matrix.json it loads the account the way the address page does
 // (src/lib/x1/account/loader.js), compares the classification with an independent check of owner, executable flag and
 // parsed type, and compares the displayed XNT balance with the exact lamports string from the RPC.
-// Writes docs/audit/2026-12-12-remediation/requalify.json. Exit code 1 if any row disagrees.
+// An audited account that has since been closed on chain is re-checked independently (raw getAccountInfo and
+// getBalance). If both confirm it is gone, the new code's "nonexistent" is correct: the row is reported as CLOSED,
+// not as a failure. Writes docs/audit/2026-12-12-remediation/requalify.json. Exit code 1 if any row disagrees.
 import fs from 'node:fs';
 
 // ProgramDecoder pulls in UI modules that read `window` at import time; Node has none.
@@ -65,6 +67,14 @@ async function main() {
       row.slot = loaded.slot;
       row.kind = c.kind;
       row.kindOk = (EXPECTED[r.truth] || []).includes(c.kind);
+      if (!row.kindOk && c.kind === 'nonexistent' && r.truth !== 'nonexistent') {
+        const info = await rpc('getAccountInfo', [r.addr, { encoding: 'base64' }]);
+        const bal = await rpc('getBalance', [r.addr]);
+        if (info?.value === null && String(bal?.value) === '0') {
+          row.closedSinceAudit = true;
+          row.kindOk = true;
+        }
+      }
       if (c.kind !== 'nonexistent') {
         const bal = await rpc('getBalance', [r.addr]);
         const raw = typeof bal.value === 'bigint' ? bal.value.toString() : String(bal.value);
@@ -83,12 +93,13 @@ async function main() {
       row.error = String(e?.message || e);
     }
     rows.push(row);
-    console.log(`${row.pass ? 'PASS' : 'FAIL'}  ${r.group.padEnd(14)} ${r.addr.slice(0, 8)}  ${row.kind ?? '-'}  ${row.shown ?? ''}${row.error ? '  ' + row.error : ''}`);
+    console.log(`${row.pass ? (row.closedSinceAudit ? 'CLOSED' : 'PASS') : 'FAIL'}  ${r.group.padEnd(14)} ${r.addr.slice(0, 8)}  ${row.kind ?? '-'}  ${row.shown ?? ''}${row.error ? '  ' + row.error : ''}`);
   }
   const failed = rows.filter((x) => !x.pass).length;
+  const closed = rows.filter((x) => x.closedSinceAudit).length;
   fs.mkdirSync('docs/audit/2026-12-12-remediation', { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify({ rpc: RPC, at: new Date().toISOString(), commitment: 'node default', total: rows.length, failed, rows }, bigintReplacer, 1));
-  console.log(`\n${rows.length - failed}/${rows.length} rows pass. Written to ${OUT}`);
+  fs.writeFileSync(OUT, JSON.stringify({ rpc: RPC, at: new Date().toISOString(), commitment: 'node default', total: rows.length, failed, closedSinceAudit: closed, rows }, bigintReplacer, 1));
+  console.log(`\n${rows.length - failed}/${rows.length} rows pass${closed ? ` (${closed} closed on chain since the audit, confirmed independently)` : ''}. Written to ${OUT}`);
   process.exitCode = failed ? 1 : 0;
 }
 
