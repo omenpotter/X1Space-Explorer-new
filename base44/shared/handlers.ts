@@ -271,6 +271,8 @@ export const tokenPricesHandler = (deps?: Deps) =>
       volume24hUsd: row?.volume24hUsd ?? null,
       liquidityUsd: row?.liquidityUsd ?? null,
       marketCapUsd: row?.marketCapUsd ?? null,
+      marketCapSource: row?.marketCapSource ?? null,
+      fdvUsd: row?.fdvUsd ?? null,
       fetchedAt: new Date(d.now()).toISOString(),
     };
     if (p.history === 'true' || p.history === true) {

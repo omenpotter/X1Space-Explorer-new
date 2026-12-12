@@ -6,6 +6,8 @@ export const X1_CONFIG = {
   // Public RPC endpoints, in priority order. The first is authoritative.
   rpcEndpoints: ['https://rpc.mainnet.x1.xyz', 'https://rpc.x1galaxy.io/'],
   rpcTimeoutMs: 8000,
+  // X1 mainnet genesis hash (getGenesisHash on rpc.mainnet.x1.xyz). Endpoints that report another hash are never used.
+  genesisHash: '4SvBP3omtvcCVWdxq1zBY5cDp4wndjsThb6nEMn6iMdN',
   explorerUrl: 'https://explorer.mainnet.x1.xyz',
   xdexSwapUrl: 'https://app.xdex.xyz/swap',
   nativeMint: 'So11111111111111111111111111111111111111112',

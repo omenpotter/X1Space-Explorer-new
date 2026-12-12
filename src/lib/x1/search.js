@@ -1,6 +1,7 @@
 // Classifies a search query into explorer destinations. It only decides where a query
 // could lead; the destination pages load and verify the real data.
 import { createPageUrl } from '@/utils';
+import { isValidAddress, isValidSignature } from '@/lib/x1/account/base58';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 
@@ -12,11 +13,11 @@ export function classifyQuery(raw) {
     out.push({ type: 'block', label: `Block at slot ${Number(q).toLocaleString('en-US')}`, to: `${createPageUrl('BlockDetail')}?slot=${q}` });
   }
   if (BASE58.test(q)) {
-    if (q.length >= 80 && q.length <= 90) {
+    if (isValidSignature(q)) {
       out.push({ type: 'transaction', label: 'Transaction signature', to: `${createPageUrl('TransactionDetail')}?sig=${q}` });
     }
-    if (q.length >= 32 && q.length <= 44) {
-      out.push({ type: 'address', label: 'Account or wallet address', to: `${createPageUrl('AddressLookup')}?address=${q}` });
+    if (isValidAddress(q)) {
+      out.push({ type: 'address', label: 'Account (wallet, token, program, stake, vote…)', to: `${createPageUrl('AddressLookup')}?address=${q}` });
       out.push({ type: 'token', label: 'Token mint', to: `${createPageUrl('TokenExplorer')}?mint=${q}` });
       out.push({ type: 'validator', label: 'Validator vote account', to: `${createPageUrl('ValidatorDetail')}?id=${q}` });
     }

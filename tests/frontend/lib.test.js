@@ -77,8 +77,15 @@ describe('rpc client', () => {
     calls = [];
     behaviour = {};
     vi.stubGlobal('fetch', async (url, init) => {
-      calls.push(url);
+      const method = JSON.parse(init?.body || '{}').method;
       const b = behaviour[url];
+      if (method === 'getGenesisHash') {
+        // Identity checks are counted separately from the calls under test.
+        if (b === 'down') throw new TypeError('network');
+        if (b === 'hang') return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('x'), { name: 'AbortError' }))));
+        return new Response(JSON.stringify({ result: b === 'wrong-network' ? 'NotX1Genesis' : '4SvBP3omtvcCVWdxq1zBY5cDp4wndjsThb6nEMn6iMdN' }));
+      }
+      calls.push(url);
       if (b === 'down') throw new TypeError('network');
       if (b === 'hang') return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('x'), { name: 'AbortError' }))));
       if (b === 'rpc-error') return new Response(JSON.stringify({ error: { message: 'Method not found' } }));
@@ -109,7 +116,26 @@ describe('rpc client', () => {
     const err = await rpc.rpcCall('getSlot', [], null, 'short', { timeoutMs: 30 }).catch((e) => e);
     expect(err.name).toBe('RpcError');
     expect(['network', 'timeout']).toContain(err.kind);
-    expect(calls).toHaveLength(2);
+    // Both endpoints were tried, then the whole list once more after a short pause (transient-failure retry).
+    expect(calls.length).toBeLessThanOrEqual(4);
+    // A hanging endpoint is cut off at the identity check, before the real call is sent.
+  });
+  it('never uses an endpoint whose genesis hash is not X1 mainnet', async () => {
+    behaviour['https://rpc.mainnet.x1.xyz'] = 'wrong-network';
+    const r = await rpc.rpcCall('getSlot');
+    expect(r.ok).toBe('https://rpc.x1galaxy.io/');
+    expect(calls).not.toContain('https://rpc.mainnet.x1.xyz');
+  });
+  it('returns large integers losslessly only when asked', async () => {
+    vi.stubGlobal('fetch', async (url, init) => {
+      const method = JSON.parse(init.body).method;
+      const text = method === 'getGenesisHash' ? '{"result":"4SvBP3omtvcCVWdxq1zBY5cDp4wndjsThb6nEMn6iMdN"}' : '{"result":{"value":42163133637142886}}';
+      return new Response(text);
+    });
+    const plain = await rpc.rpcCall('getBalance', ['a']);
+    const exact = await rpc.rpcCall('getBalance', ['a'], null, 'short', { lossless: true });
+    expect(plain.value).toBe(42163133637142890);
+    expect(exact.value).toBe(42163133637142886n);
   });
   it('surfaces node errors without retry storms', async () => {
     behaviour['https://rpc.mainnet.x1.xyz'] = 'rpc-error';

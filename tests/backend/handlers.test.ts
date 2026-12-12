@@ -20,8 +20,10 @@ describe('getTokens', () => {
     // Unlisted token: discovered on chain, named from Metaplex, market fields are null (not 0).
     expect(by[MINT_C]).toMatchObject({ name: 'Pooled XNT', symbol: 'pXNT', metadataSource: 'metaplex', program: 'spl-token', decimals: 6, supply: 5000, listed: false, priceUsd: null, liquidityUsd: null, volume24hUsd: null, marketCapUsd: null, priceChange24h: null, holders: null });
     // Listed Token-2022 token: real decimals and supply, market cap derived and labelled.
-    expect(by[MINT_B]).toMatchObject({ name: 'Palantir xStock', program: 'token-2022', decimals: 8, listed: true, priceUsd: 160, liquidityUsd: 350, volume24hUsd: 8, marketCapSource: 'supply x price' });
-    expect(by[MINT_B].marketCapUsd).toBeCloseTo(1.11293134 * 160, 6);
+    expect(by[MINT_B]).toMatchObject({ name: 'Palantir xStock', program: 'token-2022', decimals: 8, listed: true, priceUsd: 160, liquidityUsd: 350, volume24hUsd: 8, marketCapUsd: null, marketCapSource: null, fdvSource: 'total supply x price' });
+    // Total supply x price is a fully diluted valuation and must not be presented as a market cap.
+    expect(by[MINT_B].fdvUsd).toBeCloseTo(1.11293134 * 160, 6);
+    expect(by[MINT_B].supplyRaw).toBe('111293134');
     // Native mint: no meaningful supply, so no market cap is claimed.
     expect(by[MINT_A]).toMatchObject({ supply: null, marketCapUsd: null, priceUsd: 0.2 });
     expect(by[MINT_NFT].kind).toBe('nft');
@@ -143,7 +145,7 @@ describe('X1 Ninja integration (mocked: no production key was available)', () =>
     w.ninjaPools = [ninjaPool];
     const r = await call(H.tokensHandler(makeDeps(w, { ninjaKey: NINJA_KEY })), '/getTokens?q=pltr');
     expect(r.body.sources.x1ninja).toMatchObject({ status: 'ok', count: 1 });
-    expect(r.body.tokens[0]).toMatchObject({ priceUsd: 160, priceChange24h: -4.4, holders: 1002, liquidityUsd: 350 });
+    expect(r.body.tokens[0]).toMatchObject({ priceUsd: 160, priceChange24h: -4.4, holders: 1002, holdersSource: 'x1ninja', marketCapUsd: 9000, marketCapSource: 'x1ninja', liquidityUsd: 350 });
   });
 
   it('sends the key only to api.x1.ninja and never returns it', async () => {
