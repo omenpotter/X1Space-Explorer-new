@@ -191,7 +191,7 @@ export async function getHealth() {
   try {
     await rpcCall('getHealth');
     return 'ok';
-  } catch (e) {
+  } catch {
     return 'error';
   }
 }
@@ -532,7 +532,7 @@ export async function getRealtimeTransactions(limit = 50) {
           });
         }
       }
-    } catch (e) {
+    } catch {
       continue;
     }
   }
@@ -638,7 +638,7 @@ export async function getPendingTransactions() {
         timestamp: Date.now()
       };
     });
-  } catch (e) {
+  } catch {
     return [];
   }
 }

@@ -234,7 +234,7 @@ export default function LPExplorer() {
                       <td className="text-right">
                         <span className="inline-flex items-center justify-end gap-1">
                           <a
-                            href={`${X1_CONFIG.explorerUrl}/address/${p.address}`}
+                            href={`${X1_CONFIG.explorerUrl}/address/${encodeURIComponent(p.address)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`View ${label} pool on X1 Explorer`}

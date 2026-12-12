@@ -12,6 +12,11 @@ the browser suites, the live smoke/accuracy suites, the expanded matrix targets 
 XDEX, failover-RPC and geolocation checks have not yet produced a result. The owner-side commands in
 §15 close these gaps. No score below is raised beyond what the evidence supports.
 
+**9.5 pass (12 Dec, afternoon).** The owner asked for every category to reach 9.5. A code and security
+review found four more defects (D12, P1, S1, S2 in §2), all fixed. The scores in §16 cannot reach 9.5 from
+code alone: what holds each one below 9.5 is evidence that only a run on a networked machine or an owner
+decision can produce. `scripts/verify-all.mjs` now produces that evidence in one run (§15).
+
 ## 1. Original findings and their resolution
 
 | # | Sev. | Finding | Resolution on branch | Evidence |
@@ -36,6 +41,16 @@ XDEX, failover-RPC and geolocation checks have not yet produced a result. The ow
 - XDEX pool normalisation is now covered by tests proving missing values stay `null` and are never
   shown as zero, and unsafe logo URLs are dropped (added in the continuation session).
 - Search used length heuristics for signatures/addresses; it now uses the strict validators.
+
+Found in the 9.5 pass (12 Dec, afternoon):
+
+| # | Sev. | Finding | Fix | Evidence |
+| --- | --- | --- | --- | --- |
+| D12 | Low | Block page rounded the block's total fees to 6 decimals, hiding the last 3 lamport digits | Total kept in whole lamports and shown with the exact formatter used everywhere else | `tests/e2e/matrix.mjs` compares the shown total with the sum of `meta.fee` for 8 live blocks |
+| P1 | Med | Every page downloaded the whole app. `NavigationTracker` imported `pages.config.js`, which imports all 28 pages eagerly, and the chart library was a named chunk that also captured `clsx`, which the shell uses, so it was preloaded on every page | Tracker reads page names from a lazy glob; chart library left to load with the pages that draw charts | First-load JavaScript (entry plus preloads, gzip) **406 KB to 173 KB** on the same build; 488 / 488 unit tests |
+| S1 | Low | Token page sent any `mint` value from the address bar to the API | Checked with the strict address validator first; a clear "not a valid mint" state | Code review |
+| S2 | Low | Explorer and XDEX links built from data without URL encoding | `encodeURIComponent` on every interpolated value | Code review |
+| Q1 | Low | 6 ESLint warnings (unused variables) | Removed | ESLint 0 errors, 0 warnings |
 
 ## 3. Backup and rollback
 
@@ -85,6 +100,14 @@ Live captures exist for 3–5 accounts per type (fixtures above) plus the origin
 **Not done:** the expanded targets (10 token accounts, 20 tx, 10 blocks including skipped slots,
 failed transactions, 5 XDEX pools) against the new code. Status: **INCOMPLETE**.
 
+`tests/e2e/matrix.mjs` (run by `scripts/verify-all.mjs`) now covers these targets in a real browser. It picks them
+live from finalized mainnet so they cannot go stale: 8 produced blocks and 2 skipped slots, 5 failed and 15 successful
+non-vote transactions, 10 token accounts from those transactions (both token programs where available) and the 5
+largest XDEX pools. Each page is compared with an independent RPC or XDEX read: transaction count, failed count, exact
+fee total, blockhash and parent slot for blocks; "no block" (not "future") for skipped slots; status, failure note,
+exact fee, slot and fee payer for transactions; classification and exact raw and formatted balance for token accounts;
+mints, TVL within 5 % and on-chain account for pools. It writes `expanded-matrix.json` here.
+
 **Owner run, 2026-12-12 12:18 (Asia/Qatar 15:18), commit `e6710bb`, Windows, live mainnet RPC:**
 `scripts/requalify-accounts.mjs` re-ran all 67 rows of `docs/audit/2026-12-12-baseline/matrix.json`
 through the new account loader: **67 / 67 PASS** — 10 wallets, 10 SPL mints, 10 Token-2022 mints,
@@ -92,9 +115,25 @@ through the new account loader: **67 / 67 PASS** — 10 wallets, 10 SPL mints, 1
 2 non-existent addresses. Each row's classification matched an independent owner/executable/type
 check and each displayed balance equalled the exact `getBalance` lamports.
 
-## 9. Security advisories
+## 9. Security audit
 
-`npm audit`: **0** (was 1 critical, 3 high). Fixed with lockfile-only, semver-compatible updates.
+`npm audit`: **0** (was 1 critical, 3 high), all and production, re-checked 12 Dec afternoon.
+
+Reviewed in the 9.5 pass:
+
+| Area | Finding | Status |
+| --- | --- | --- |
+| Backend errors and logging | Generic 500s, fixed error codes, no request data, secrets or upstream bodies logged (`entry.ts`, `http.ts`) | Pass |
+| Request bodies | Hard byte cap while streaming, JSON objects only | Pass |
+| Rate limits | Keyed on the platform's `cf-connecting-ip`; `x-forwarded-for` deliberately ignored | Pass |
+| AI functions | Sign-in required; per-user, per-IP and global daily quotas reserved before the model call; fail closed without an atomic store; strict input allowlists; model output validated | Pass |
+| SSRF (token and validator images) | Hostname, resolved-address and redirect checks. Residual: DNS rebinding between check and fetch cannot be pinned from code (documented in `ssrf.ts`) | Pass, residual Low |
+| CORS | Echoes only known origins, but also any `https://*.base44.app` and `localhost`. Responses are public data and AI calls need sign-in, so impact is Low. Narrowing needs the app's own preview hostname, a hosting setting | Open, Low, owner decision |
+| Untrusted links and images | `safeUrl`, `rel="noopener noreferrer"`, `referrerPolicy="no-referrer"`; mint now validated (S1), link values encoded (S2) | Pass |
+| Stored data | Only preferences and watchlists in `localStorage`; no tokens or keys | Pass |
+| Bundle | No credential patterns, 0 source maps | Pass |
+| Production headers | Set by Base44, not this repository; `vercel.json` may not apply there. `tests/e2e/prod.mjs` now reads them from the live site (HSTS, nosniff, framing, Referrer-Policy, CSP, Permissions-Policy, version leaks) | Unverified until run |
+| Content-Security-Policy | Not added in code: Base44 hosting may inject its own scripts, and a CSP that blocks them would break production in a way no local test shows | Owner decision after the production check |
 
 ## 10. Test results (continuation session, offline)
 
@@ -105,10 +144,17 @@ check and each displayed balance equalled the exact `getBalance` lamports.
 - Browser suites (`tests/e2e`, Chromium/Firefox/WebKit): **not run** (no browser could be downloaded in the sandbox; the owner's first attempt refused to start under Node 18)
 - **Owner's full run, `c8a7d05`, Windows, Node 22, live mainnet (12 Dec 15:38 Qatar):** ESLint, typecheck, build, 488 unit tests, both audits, live smoke, **live accuracy**, X1 View 26/26, keyboard 7/7, SEO 16/16, performance and RPC cost, network/credential audit and bundle scan all **pass**. Browser suite 93/95, detail routes 35/38, account matrix 65/67. The five failures and their fixes (PR "Fix the five failures from the owner's full run"): a test that assumed a filter always has results; a test that read the navigation before a lazily loaded page finished; a future-slot block page that waited on a slow `getBlock` (now answered from the chain tip); an invalid definition list on the address page (hint moved into the `dd`, now unit-tested); two audited vote accounts closed on chain since the audit (now confirmed independently and reported as CLOSED, not failed).
 - Matrix re-run script dry-run against a local stub built from the fixtures: mechanics verified (a deliberately wrong row fails); **not a live result**
+- **9.5 pass, this sandbox, 12 Dec afternoon:** ESLint 0 errors, **0 warnings**; typecheck pass; build pass; Vitest **488 / 488**; `npm audit` 0. The new matrix and production checks parse and are wired into the runner; they need the network and a browser, so they have **not run yet**
 
 ## 11. Performance and accessibility
 
-Not measured. Largest JS chunks: `index` 492 KB, `charts` 417 KB, `jspdf` 400 KB (raw sizes; gzip not measured). Core Web Vitals and accessibility audits remain owner-side (§15).
+Owner's run at `c8a7d05`: performance and RPC cost, keyboard 7 / 7 and X1 View 26 / 26 pass; axe found one
+definition-list violation, fixed in PR 7.
+
+First-load JavaScript (the entry script plus everything `index.html` preloads, gzip), measured on the build:
+**406 KB before P1, 173 KB after**. The entry chunk went from 492 KB to 223 KB raw. The PDF export (`jspdf`,
+`html2canvas`) and the chart library now load only on the pages that use them. Core Web Vitals on the production
+site are not measured.
 
 ## 12. SEO / GEO / AEO
 
@@ -148,26 +194,32 @@ classified differently from an independent owner/executable/type check or shows 
 not the exact lamports value. (The baseline `docs/audit/2026-12-12-baseline/*.mjs` scripts contain
 sandbox paths and are kept as evidence only.)
 
-Then: check security headers on x1space.xyz (Base44 may not serve `vercel.json`), confirm Search
-Console sitemap status, and approve or edit the legal drafts.
+The runner now also runs the expanded live matrix (§8) and a read-only check of the production site's headers,
+`robots.txt`, `sitemap.xml` and canonical tag (`tests/e2e/prod.mjs`, writes `prod-check.json`).
+
+Still the owner's: confirm the sitemap in Google Search Console, give the operator details, decide on Vercel
+Analytics and the AI provider terms for the legal pages, and decide on a CSP once the production check shows what
+Base44 serves.
 
 ## 16. Scorecard (evidence-based)
 
-| Category | Baseline | Now | Why not higher |
-| --- | --- | --- | --- |
-| Blockchain data accuracy | 7.0 | 9.0 | 67 / 67 audit accounts correct on live mainnet; expanded targets (failed tx, skipped slots, XDEX pools) not re-run |
-| Wallet explorer | 6.0 | 8.5 | Pagination, stake, holdings done; not browser-tested |
-| Token explorer | 6.5 | 8.0 | FDV/labels fixed; XDEX live data unverified |
-| Program explorer | 4.5 | 8.0 | Program Data, upgrade authority, immutability, paginated history; no browser test |
-| Transaction explorer | 9.0 | 9.0 | Unchanged core; failed-tx and skipped-slot cases still not live-verified |
-| Security | 7.0 | 8.5 | 0 advisories, RPC identity check; production headers unverified |
-| SEO | 7.0 | 8.0 | D5/D6 closed; live state unverified |
-| Production readiness | 6.5 | 7.5 | Browser, live and legal items open |
+| Category | Baseline | Now | Why not higher | What would justify 9.5 |
+| --- | --- | --- | --- | --- |
+| Blockchain data accuracy | 7.0 | 9.0 | 67 / 67 audit accounts correct on live mainnet; expanded targets not yet run; D12 fixed | `expanded-matrix.json` all pass |
+| Wallet explorer | 6.0 | 8.5 | Pagination, stake, holdings done; browser run at `c8a7d05` had one address-page failure, fixed in PR 7 | A clean browser run on current `main` |
+| Token explorer | 6.5 | 8.5 | FDV/labels fixed; live accuracy suite passed (prices and pool totals agree with XDEX); S1, S2 fixed | Clean browser run, 10 token accounts in the matrix |
+| Program explorer | 4.5 | 8.0 | Program Data, upgrade authority, immutability, paginated history; 13 program rows correct live | Clean browser run |
+| Transaction explorer | 9.0 | 9.0 | Failed-tx and skipped-slot cases not yet live-verified | Matrix: 5 failed, 15 successful tx and 2 skipped slots pass |
+| Performance | — | 9.0 | Owner's perf check passed; first-load JS cut from 406 to 173 KB gzip (P1) | Core Web Vitals measured on production |
+| Security | 7.0 | 8.5 | 0 advisories, hardened backend (§9); production headers unverified; CORS and CSP open | `prod-check.json` all pass and an owner decision on CSP and CORS |
+| SEO | 7.0 | 8.0 | SEO metadata 16 / 16 locally; live robots, sitemap, canonical unverified | `prod-check.json` pass and Search Console confirmed |
+| Production readiness | 6.5 | 7.5 | Legal pages unpublished; production checks not run | All of the above plus published legal pages |
 
-No category reaches 9.5 yet; the remaining gap is verification, not known defects.
+No category reaches 9.5 yet. No known defect is open in the code; what is missing is evidence and owner decisions.
+A score is raised only when the evidence in the last column exists.
 
 ## 17. Verdict
 
-**HOLD** pending §15. No known material blockchain inaccuracy remains in the code under test, but
+**HOLD** pending §15 (one run of `node scripts/verify-all.mjs` on current `main`) and the owner items listed there. No known material blockchain inaccuracy remains in the code under test, but
 that claim is not yet proven against the expanded live matrix or in a real browser. Do not merge to
 `main` or publish to Base44 until those runs pass and the owner approves.

@@ -68,7 +68,6 @@ export function getProgramInfo(programId) {
 }
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]+$/;
 const BASE58_MAP = Object.fromEntries([...BASE58].map((c, i) => [c, i]));
 
 /** A signature is base58 that decodes to exactly 64 bytes. */

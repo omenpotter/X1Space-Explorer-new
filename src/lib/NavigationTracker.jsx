@@ -2,13 +2,16 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { base44 } from '@/api/base44Client';
-import { pagesConfig } from '@/pages.config';
+
+// Only the page names are needed here. Importing pages.config.js would import every page eagerly and put the whole
+// app (and the chart library) into the first download; the glob below lists the files without loading them.
+const PAGE_NAMES = Object.keys(import.meta.glob('../pages/*.jsx')).map((f) => f.replace('../pages/', '').replace('.jsx', ''));
+const MAIN_PAGE = 'Dashboard';
 
 export default function NavigationTracker() {
     const location = useLocation();
     const { isAuthenticated } = useAuth();
-    const { Pages, mainPage } = pagesConfig;
-    const mainPageKey = mainPage ?? Object.keys(Pages)[0];
+    const mainPageKey = PAGE_NAMES.includes(MAIN_PAGE) ? MAIN_PAGE : PAGE_NAMES[0];
 
     // Post navigation changes to parent window
     useEffect(() => {
@@ -31,8 +34,7 @@ export default function NavigationTracker() {
             const pathSegment = pathname.replace(/^\//, '').split('/')[0];
             
             // Try case-insensitive lookup in Pages config
-            const pageKeys = Object.keys(Pages);
-            const matchedKey = pageKeys.find(
+            const matchedKey = PAGE_NAMES.find(
                 key => key.toLowerCase() === pathSegment.toLowerCase()
             );
             
@@ -44,7 +46,7 @@ export default function NavigationTracker() {
                 // Silently fail - logging shouldn't break the app
             });
         }
-    }, [location, isAuthenticated, Pages, mainPageKey]);
+    }, [location, isAuthenticated, mainPageKey]);
 
     return null;
 }
