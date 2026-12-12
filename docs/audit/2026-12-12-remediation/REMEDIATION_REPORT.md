@@ -117,15 +117,20 @@ The continuation sandbox could not reach `rpc.mainnet.x1.xyz`, `rpc.x1galaxy.io`
 
 ## 15. Owner actions (commands to run on a networked machine)
 
-```bash
-git fetch origin && git checkout claude/focused-babbage-d3cifc
+Any shell, Windows PowerShell included (Node 20 or newer):
+
+```
+git fetch origin && git checkout main && git pull
 npm ci
-npm i --no-save playwright && npx playwright install chromium
-bash scripts/verify-all.sh                                         # lint, types, build, unit, live, browser, SEO, perf, network audit
-npx vite-node -c vitest.config.js scripts/requalify-accounts.mjs   # audit matrix re-run against the new account code
+npm i --no-save playwright
+npx playwright install chromium
+node scripts/verify-all.mjs     # lint, types, build, unit, live, browser, SEO, perf, network audit, then the 67-account re-run
 ```
 
-`verify-all.sh` writes `docs/upgrade/verify-log.txt`; the matrix re-run writes
+`scripts/verify-all.sh` still works in a Linux or macOS bash. On Windows, run the Node version
+rather than `bash`, which may start WSL with a different Node.
+
+Both write `docs/upgrade/verify-log.txt`; the matrix re-run writes
 `docs/audit/2026-12-12-remediation/requalify.json` and exits 1 if any of the 67 audited accounts is
 classified differently from an independent owner/executable/type check or shows a balance that is
 not the exact lamports value. (The baseline `docs/audit/2026-12-12-baseline/*.mjs` scripts contain
