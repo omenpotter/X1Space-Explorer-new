@@ -5,7 +5,7 @@ Audit evidence: `docs/audit/2026-12-12-baseline/` (report, `matrix.json`, `tx.js
 
 ## Release verdict: **HOLD**
 
-The code fixes for every confirmed defect (D1–D11) are on `main` and every offline check is green.
+**Status on 12 Dec (superseded by the final verification below).** The code fixes for every confirmed defect (D1–D11) are on `main` and every offline check is green.
 On the owner's machine (12 Dec, `e6710bb`) the 67-account audit matrix re-ran against live mainnet
 with **67 / 67** correct classifications and exact balances (§8). The release stays on HOLD because
 the browser suites, the live smoke/accuracy suites, the expanded matrix targets and the production,
@@ -16,6 +16,12 @@ XDEX, failover-RPC and geolocation checks have not yet produced a result. The ow
 review found four more defects (D12, P1, S1, S2 in §2), all fixed. The scores in §16 cannot reach 9.5 from
 code alone: what holds each one below 9.5 is evidence that only a run on a networked machine or an owner
 decision can produce. `scripts/verify-all.mjs` now produces that evidence in one run (§15).
+
+**Final verification (13 Dec, `b98f8ab`).** The owner ran `node scripts/verify-all.mjs` on current `main` on
+Windows, Node 22, against live mainnet: **16 of 17 stages pass**, including the browser suite 95 / 95, detail routes
+38 / 38, the expanded live matrix 46 / 46 and the 67-account re-run. The only failures are two response headers on
+the production site, Content-Security-Policy and Permissions-Policy, which Base44 hosting sets and the owner has not
+yet decided on. The verdict stays **HOLD** for those headers and the other owner items in §17.
 
 ## 1. Original findings and their resolution
 
@@ -98,7 +104,7 @@ lockfile. Full list: `git diff --stat a7e0429..claude/focused-babbage-d3cifc`.
 Live captures exist for 3–5 accounts per type (fixtures above) plus the original audit matrix
 (10 wallets, 10+10 mints, 7 token accounts, 5 program data, 5 stake, 5 vote, 18 tx, 6 blocks).
 **Not done:** the expanded targets (10 token accounts, 20 tx, 10 blocks including skipped slots,
-failed transactions, 5 XDEX pools) against the new code. Status: **INCOMPLETE**.
+failed transactions, 5 XDEX pools) against the new code. Status: **INCOMPLETE** until 13 Dec; see the final run below.
 
 `tests/e2e/matrix.mjs` (run by `scripts/verify-all.mjs`) now covers these targets in a real browser. It picks them
 live from finalized mainnet so they cannot go stale: 8 produced blocks and 2 skipped slots, 5 failed and 15 successful
@@ -114,6 +120,14 @@ through the new account loader: **67 / 67 PASS** — 10 wallets, 10 SPL mints, 1
 7 token accounts, 13 program rows (native, loader and upgradeable), 5 Program Data, 5 stake, 5 vote,
 2 non-existent addresses. Each row's classification matched an independent owner/executable/type
 check and each displayed balance equalled the exact `getBalance` lamports.
+
+**Owner run, 2026-12-13, commit `b98f8ab`, Windows, Node 22, live mainnet:** the expanded matrix found every
+target type (8 blocks, 2 skipped slots, 5 failed and 15 successful non-vote transactions, 10 token accounts,
+5 XDEX pools) and passed **46 / 46** checks in Chromium. The 67-account re-run passed again. Status: **COMPLETE**.
+Two test-harness problems surfaced on the way and were fixed in the tests, not the app (PRs 9 and 10): labels
+drawn in capitals by CSS defeated a case-sensitive wait, and a busy pool-vault token account changed between the
+test's RPC read and the page's read (each account now gets up to three tries against RPC reads taken just before
+and after the page; a mismatch while the balance holds still fails at once).
 
 ## 9. Security audit
 
@@ -144,6 +158,13 @@ Reviewed in the 9.5 pass:
 - Browser suites (`tests/e2e`, Chromium/Firefox/WebKit): **not run** (no browser could be downloaded in the sandbox; the owner's first attempt refused to start under Node 18)
 - **Owner's full run, `c8a7d05`, Windows, Node 22, live mainnet (12 Dec 15:38 Qatar):** ESLint, typecheck, build, 488 unit tests, both audits, live smoke, **live accuracy**, X1 View 26/26, keyboard 7/7, SEO 16/16, performance and RPC cost, network/credential audit and bundle scan all **pass**. Browser suite 93/95, detail routes 35/38, account matrix 65/67. The five failures and their fixes (PR "Fix the five failures from the owner's full run"): a test that assumed a filter always has results; a test that read the navigation before a lazily loaded page finished; a future-slot block page that waited on a slow `getBlock` (now answered from the chain tip); an invalid definition list on the address page (hint moved into the `dd`, now unit-tested); two audited vote accounts closed on chain since the audit (now confirmed independently and reported as CLOSED, not failed).
 - Matrix re-run script dry-run against a local stub built from the fixtures: mechanics verified (a deliberately wrong row fails); **not a live result**
+- **Final run, owner's machine, `b98f8ab`, 13 Dec (Windows, Node 22, live mainnet):** ESLint, typecheck, build,
+  Vitest, both `npm audit` runs, live smoke, live accuracy, browser suite **95 / 95**, detail routes **38 / 38**,
+  X1 View 26 / 26, keyboard 7 / 7, SEO 16 / 16, performance and RPC cost, network/credential audit, expanded
+  matrix **46 / 46**, bundle scan (0 source maps) and the 67-account re-run all **pass**. Production check
+  **11 / 13**: Content-Security-Policy and Permissions-Policy are not sent by the Base44 host (owner decision).
+  The map test's raw-address check counts only public addresses; the run found none outside text that validator
+  operators published about themselves.
 - **9.5 pass, this sandbox, 12 Dec afternoon:** ESLint 0 errors, **0 warnings**; typecheck pass; build pass; Vitest **488 / 488**; `npm audit` 0. The new matrix and production checks parse and are wired into the runner; they need the network and a browser, so they have **not run yet**
 
 ## 11. Performance and accessibility
@@ -203,23 +224,31 @@ Base44 serves.
 
 ## 16. Scorecard (evidence-based)
 
-| Category | Baseline | Now | Why not higher | What would justify 9.5 |
+| Category | Baseline | Now | Evidence | What would justify more |
 | --- | --- | --- | --- | --- |
-| Blockchain data accuracy | 7.0 | 9.0 | 67 / 67 audit accounts correct on live mainnet; expanded targets not yet run; D12 fixed | `expanded-matrix.json` all pass |
-| Wallet explorer | 6.0 | 8.5 | Pagination, stake, holdings done; browser run at `c8a7d05` had one address-page failure, fixed in PR 7 | A clean browser run on current `main` |
-| Token explorer | 6.5 | 8.5 | FDV/labels fixed; live accuracy suite passed (prices and pool totals agree with XDEX); S1, S2 fixed | Clean browser run, 10 token accounts in the matrix |
-| Program explorer | 4.5 | 8.0 | Program Data, upgrade authority, immutability, paginated history; 13 program rows correct live | Clean browser run |
-| Transaction explorer | 9.0 | 9.0 | Failed-tx and skipped-slot cases not yet live-verified | Matrix: 5 failed, 15 successful tx and 2 skipped slots pass |
-| Performance | — | 9.0 | Owner's perf check passed; first-load JS cut from 406 to 173 KB gzip (P1) | Core Web Vitals measured on production |
-| Security | 7.0 | 8.5 | 0 advisories, hardened backend (§9); production headers unverified; CORS and CSP open | `prod-check.json` all pass and an owner decision on CSP and CORS |
-| SEO | 7.0 | 8.0 | SEO metadata 16 / 16 locally; live robots, sitemap, canonical unverified | `prod-check.json` pass and Search Console confirmed |
-| Production readiness | 6.5 | 7.5 | Legal pages unpublished; production checks not run | All of the above plus published legal pages |
+| Blockchain data accuracy | 7.0 | 9.5 | 67 / 67 audit accounts and expanded matrix 46 / 46 on live mainnet (`b98f8ab`); live accuracy suite passes | — |
+| Wallet explorer | 6.0 | 9.5 | Clean browser run 95 / 95 and detail routes 38 / 38 on current `main`; 10 wallets exact in the 67-account run | — |
+| Token explorer | 6.5 | 9.5 | 10 token accounts exact in the matrix, SPL and Token-2022 mints correct, prices and pool totals agree with XDEX | — |
+| Program explorer | 4.5 | 9.5 | 13 program rows and 5 Program Data correct live; clean browser run | — |
+| Transaction explorer | 9.0 | 9.5 | 5 failed and 15 successful transactions, 8 blocks and 2 skipped slots match the RPC in the matrix | — |
+| Performance | — | 9.0 | Perf check passes; first-load JS cut from 406 to 173 KB gzip (P1) | Core Web Vitals measured on production |
+| Security | 7.0 | 8.5 | 0 advisories, hardened backend (§9); production sends HSTS, nosniff, framing protection and Referrer-Policy | Content-Security-Policy and Permissions-Policy on the Base44 host, and an owner decision on CORS |
+| SEO | 7.0 | 9.0 | SEO metadata 16 / 16; live robots.txt, sitemap, canonical, title and description verified on x1space.xyz | Sitemap confirmed in Google Search Console |
+| Production readiness | 6.5 | 8.0 | Every automated stage passes on current `main` except the two host headers | Published legal pages, the two headers, Search Console, operator details |
 
-No category reaches 9.5 yet. No known defect is open in the code; what is missing is evidence and owner decisions.
-A score is raised only when the evidence in the last column exists.
+Five categories now reach 9.5 on evidence from the owner's run. Performance, security, SEO and production readiness
+stay below 9.5 because what they need is a hosting setting, a published legal page or an external confirmation, not
+a code change. A score is raised only when the evidence in its row exists.
 
 ## 17. Verdict
 
-**HOLD** pending §15 (one run of `node scripts/verify-all.mjs` on current `main`) and the owner items listed there. No known material blockchain inaccuracy remains in the code under test, but
-that claim is not yet proven against the expanded live matrix or in a real browser. Do not merge to
-`main` or publish to Base44 until those runs pass and the owner approves.
+**HOLD.** On current `main` (`b98f8ab`) every automated check passes against live mainnet in a real browser,
+including the expanded matrix, and no known blockchain inaccuracy or critical security issue remains in the code.
+The release stays on HOLD for owner items that no code change can close:
+
+1. Content-Security-Policy and Permissions-Policy headers on the Base44 host (production check 11 / 13).
+2. Legal pages: operator details, Vercel Analytics keep or drop, AI provider terms, effective date; then publish.
+3. CORS: keep or narrow the `*.base44.app` and localhost origins (§9).
+4. Confirm the sitemap in Google Search Console.
+
+Do not publish to Base44 production until the owner approves.
