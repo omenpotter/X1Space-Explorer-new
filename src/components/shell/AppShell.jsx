@@ -209,6 +209,8 @@ function Footer() {
           <a href="https://x1nexus.xyz/" target="_blank" rel="noopener noreferrer" className="hover:text-ink">X1 Nexus launches ↗</a>
           <Link to="/About" className="hover:text-ink">About</Link>
           <Link to="/Contact" className="hover:text-ink">Contact</Link>
+          <Link to="/Privacy" className="hover:text-ink">Privacy</Link>
+          <Link to="/Terms" className="hover:text-ink">Terms</Link>
           <span>An ARKBS Labs project</span>
         </nav>
         <div className="flex items-center gap-1">

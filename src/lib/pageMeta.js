@@ -38,6 +38,8 @@ export const PAGE_TITLES = {
   Glossary: 'X1 Glossary',
   About: 'About',
   Contact: 'Contact and Support',
+  Privacy: 'Privacy Policy',
+  Terms: 'Terms of Use',
   Search: 'Search',
   OAuthConsent: 'Authorize',
 };
@@ -71,6 +73,8 @@ export const PAGE_DESCRIPTIONS = {
   Learn: 'How to use an X1 blockchain explorer: read blocks and transactions, check validators, verify SPL and Token-2022 tokens, and inspect liquidity pools.',
   Glossary: 'X1 blockchain glossary: slots, epochs, leaders, vote accounts, mint and freeze authorities, Token-2022 extensions and liquidity pools, as this explorer uses them.',
   About: 'Learn how X1 Space Explorer reads X1 mainnet data and how ARKBS Labs presents blockchain records, validator identities, and token metadata.',
+  Privacy: 'How X1 Space Explorer handles data: public lookups, rate limiting, AI features, browser storage and analytics, and how to contact the operator.',
+  Terms: 'Terms of use for X1 Space Explorer, including notes on blockchain data accuracy and third-party market data.',
   Contact: 'Contact ARKBS Labs for X1 Space Explorer support, missing or incorrect data, website bugs, and general or privacy enquiries.',
   ValidatorDetail: 'X1 validator profile: vote account, identity, stake, commission, vote credits and performance from X1 mainnet.',
 };

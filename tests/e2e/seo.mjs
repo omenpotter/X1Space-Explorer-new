@@ -167,6 +167,25 @@ await check('About and Contact are linked, self-canonical and responsive', async
     }
   }
 });
+await check('Privacy and Terms are linked from the footer, self-canonical and responsive', async () => {
+  for (const width of [390, 1440]) {
+    const page = await ctx.newPage();
+    try {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(APP);
+      for (const [path, heading] of [['/Privacy', 'Privacy Policy'], ['/Terms', 'Terms of Use']]) {
+        await page.locator(`footer a[href="${path}"]`).click();
+        await page.getByRole('heading', { name: heading, level: 1 }).waitFor();
+        expect(await page.locator('link[rel=canonical]').getAttribute('href') === `https://x1space.xyz${path}`, `${path} canonical`);
+        expect(await page.locator('main').getByText('Effective 13 December 2026').count() >= 1, `${path} effective date`);
+        expect(await page.locator('main a[href="mailto:support@arkbslabs.com"]').count() >= 1, `${path} contact`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} horizontal overflow`);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+});
 await b.close();
 const failed = results.filter((r) => !r.pass);
 fs.writeFileSync(process.env.SEO_RESULTS_PATH || 'docs/upgrade/seo-results.json', JSON.stringify({ ranAt: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));

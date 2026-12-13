@@ -31,7 +31,7 @@ describe('public identity and trust pages', () => {
     expect(html).not.toContain('rel="canonical"');
   });
 
-  it.each(['About', 'Contact'])('indexes /%s with its own canonical and sitemap entry', (page) => {
+  it.each(['About', 'Contact', 'Privacy', 'Terms'])('indexes /%s with its own canonical and sitemap entry', (page) => {
     const canonical = `https://x1space.xyz/${page}`;
     expect(metaFor(`/${page.toLowerCase()}`, true, '?ref=example')).toMatchObject({ canonical, robots: 'index, follow' });
     expect(fs.readFileSync('public/sitemap-pages.xml', 'utf8')).toContain(`<loc>${canonical}</loc>`);
