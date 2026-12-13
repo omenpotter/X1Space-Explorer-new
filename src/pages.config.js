@@ -51,6 +51,8 @@ import About from './pages/About';
 import AddressLookup from './pages/AddressLookup';
 import ApiDocs from './pages/ApiDocs';
 import Contact from './pages/Contact';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
 import Glossary from './pages/Glossary';
 import Learn from './pages/Learn';
 import BlockDetail from './pages/BlockDetail';
@@ -86,6 +88,8 @@ export const PAGES = {
     "Blocks": Blocks,
     "CustomDashboard": CustomDashboard,
     "Contact": Contact,
+    "Privacy": Privacy,
+    "Terms": Terms,
     "Dashboard": Dashboard,
     "Glossary": Glossary,
     "Home": Home,

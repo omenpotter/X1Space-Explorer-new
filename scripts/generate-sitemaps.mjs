@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 const ORIGIN = 'https://x1space.xyz';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 // Keep in sync with indexable pages in src/lib/pageMeta.js (NOINDEX excluded).
-export const PAGES = ['', 'NetworkHealth', 'NetworkMap', 'Blocks', 'Transactions', 'Validators', 'Leaderboard', 'StakingCalculator', 'TokenExplorer', 'LPExplorer', 'WhaleWatcher', 'ApiDocs', 'Learn', 'Glossary', 'About', 'Contact'];
+export const PAGES = ['', 'NetworkHealth', 'NetworkMap', 'Blocks', 'Transactions', 'Validators', 'Leaderboard', 'StakingCalculator', 'TokenExplorer', 'LPExplorer', 'WhaleWatcher', 'ApiDocs', 'Learn', 'Glossary', 'About', 'Contact', 'Privacy', 'Terms'];
 const PUBKEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function eligibleValidators(voteAccounts) {

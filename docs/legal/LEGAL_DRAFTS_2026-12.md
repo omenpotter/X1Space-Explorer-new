@@ -1,6 +1,9 @@
 # X1 Space Explorer — legal and disclosure drafts (December 2026)
 
-**Status: READY FOR OWNER APPROVAL (13 Dec 2026). Not approved, not routed, not linked from the site.**
+**Status: APPROVED BY THE OWNER ON 13 Dec 2026 and built as `/Privacy` and `/Terms` (`src/pages/Privacy.jsx`,
+`src/pages/Terms.jsx`), effective 13 December 2026, live once the owner merges and Base44 publishes.** The pages are
+the source of truth from now on; this file keeps the code check behind them. Vercel Analytics is kept and disclosed
+(owner did not ask to remove it). Postal address and governing law are left out.
 Operator name and contact below are as the owner gave them on 13 Dec 2026. These texts extend
 `docs/seo/X1SPACE_LEGAL_DRAFTS.md` after checking them against what the code on branch
 `claude/focused-babbage-d3cifc` actually does. Publishing them needs the owner's explicit approval

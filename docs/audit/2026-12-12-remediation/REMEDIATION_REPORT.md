@@ -200,9 +200,10 @@ sitemap, canonical, title and description verified on x1space.xyz by the product
 
 ## 13. Legal documents
 
-Ready for owner approval in `docs/legal/LEGAL_DRAFTS_2026-12.md`, with the operator name and contact the owner
-gave on 13 Dec. Still open: postal address (optional), Vercel Analytics keep or drop, confirming the AI model
-terms Base44 applies, effective date, and written approval to publish. No routes added; nothing published.
+The owner approved publishing on 13 Dec. `/Privacy` and `/Terms` are built from `docs/legal/LEGAL_DRAFTS_2026-12.md`
+with the operator name and contact he gave, effective 13 December 2026, linked from the footer and listed in the
+pages sitemap; unit and browser SEO checks cover them. Vercel Analytics stays and is disclosed. Live once merged and
+published by Base44.
 
 ## 14. Environment blockers
 
@@ -269,8 +270,8 @@ The release stays on HOLD for owner items that no code change can close:
    only; magnetometer and gyroscope off). The app uses none of these. Base44 does not let an app set a CSP response
    header, so the site's CSP stays in its `<meta http-equiv>` tag, and the production check now accepts that and
    says so. Confirmed by the owner's run at `f048e07`: production check 13 / 13.
-2. Legal pages: operator name and contact filled in from the owner (13 Dec). Still needed: Vercel Analytics keep or
-   drop, the AI model terms, effective date, and the owner's written approval; then add the routes and publish.
+2. ~~Legal pages.~~ Approved by the owner on 13 Dec and built as `/Privacy` and `/Terms` (§13); confirm on the live
+   site after Base44 publishes.
 3. ~~CORS: keep or narrow the `*.base44.app` and localhost origins (§9).~~ Narrowed in code (§9); confirm with the
    next `verify-all` run after merge.
 4. Verify x1space.xyz in Google Search Console and submit `https://x1space.xyz/sitemap.xml` (owner's Google account).

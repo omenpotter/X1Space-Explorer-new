@@ -6,7 +6,7 @@ The sitemap is ready. These steps happen in the owner's Google account, so only 
 
 - `https://x1space.xyz/robots.txt` allows crawling (blocks only `/functions/` and personal pages) and names the sitemap.
 - `https://x1space.xyz/sitemap.xml` is a sitemap index of two files, all URLs on `https://x1space.xyz`:
-  - `sitemap-pages.xml`: 16 public pages.
+  - `sitemap-pages.xml`: 18 public pages (Privacy and Terms added 13 Dec).
   - `sitemap-validators.xml`: 336 validator pages (a snapshot; new validators are still found through links).
 - The production check (`tests/e2e/prod.mjs`) confirmed the live robots.txt, sitemap and canonical tags on `f048e07`.
 
