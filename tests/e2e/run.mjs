@@ -216,6 +216,17 @@ if (!ONLY || ONLY.includes('TokenExplorer')) {
 // ---------- 3. Network Map ----------
 if (!ONLY || ONLY.includes('NetworkMap')) {
   const { page, context, errors } = await open(VIEWPORTS.desktop, { dsf: 2 });
+  // Keep the text that validator operators publish about themselves (name, website, details), so an
+  // ip:port that an operator wrote into their own description is not mistaken for a leaked node address.
+  const operatorText = [];
+  const collect = (v, key) => {
+    if (typeof v === 'string') { if (['name', 'website', 'details'].includes(key)) operatorText.push(v); return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) collect(x, Array.isArray(v) ? key : k);
+  };
+  page.on('response', async (r) => {
+    if (!/\/functions\//.test(r.url())) return;
+    try { collect(await r.json(), ''); } catch { /* not JSON */ }
+  });
   await page.goto(`${APP}/NetworkMap`);
   await page.waitForSelector('svg [data-marker]', { timeout: 40000 });
   await check('map: world outline and validator markers render', async () => {
@@ -238,7 +249,11 @@ if (!ONLY || ONLY.includes('NetworkMap')) {
   });
   await check('map: no raw node addresses anywhere in the page', async () => {
     const html = await page.content();
-    expect(!/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d{2,5}\b/.test(html), 'found an ip:port in the page');
+    const found = [...html.matchAll(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d{2,5}\b/g)];
+    const leaks = found.filter((m) => !operatorText.some((t) => t.includes(m[0])));
+    const context = (m) => html.slice(Math.max(0, m.index - 50), m.index + m[0].length + 30).replace(/\s+/g, ' ');
+    expect(leaks.length === 0, `found ${leaks.length} ip:port not from operator-published text, first: "${leaks[0] ? context(leaks[0]) : ''}"`);
+    return found.length ? `${found.length} ip:port inside text that validator operators published about themselves` : 'none found';
   });
   await check('map: selecting a marker lists its validators', async () => {
     await page.locator('svg [data-marker]').last().click();

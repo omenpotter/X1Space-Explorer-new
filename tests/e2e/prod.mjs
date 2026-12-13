@@ -13,7 +13,7 @@ const check = async (name, fn) => {
     results.push({ name, pass: true, detail: detail || '' });
     console.log(`PASS  ${name}${detail ? '  — ' + detail : ''}`);
   } catch (e) {
-    const msg = String(e.message).split('\n')[0].slice(0, 220);
+    const msg = String(e.message).replace(/\s+/g, ' ').trim().slice(0, 300);
     results.push({ name, pass: false, detail: msg });
     console.log(`FAIL  ${name}  — ${msg}`);
   }
@@ -56,12 +56,14 @@ await check('Referrer-Policy is set', async () => {
   expect(h('referrer-policy'), 'missing');
   return h('referrer-policy');
 });
+// The next two headers come from the host (Base44), not this repository. A FAIL here is a hosting
+// setting for the owner to decide on; it is reported as a failure, not hidden.
 await check('Content-Security-Policy is set', async () => {
-  expect(h('content-security-policy'), 'missing');
+  expect(h('content-security-policy'), 'missing (hosting setting on Base44, owner decision)');
   return h('content-security-policy').slice(0, 120);
 });
 await check('Permissions-Policy is set', async () => {
-  expect(h('permissions-policy'), 'missing');
+  expect(h('permissions-policy'), 'missing (hosting setting on Base44, owner decision)');
 });
 await check('server does not advertise its software version', async () => {
   const leak = ['server', 'x-powered-by'].map((k) => h(k)).filter((v) => /\d+\.\d+/.test(v));
@@ -86,11 +88,15 @@ await check('home page has a canonical link on the production domain', async () 
   expect(href.startsWith(SITE), `canonical "${href || 'missing'}"`);
   return href;
 });
+// Attribute order and quoting vary between hosts, so read every <meta> tag's attributes by name.
+const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => Object.fromEntries([...m[0].matchAll(/([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((a) => [a[1].toLowerCase(), a[2] ?? a[3]])));
+const meta = (key) => metas.find((m) => (m.name || m.property || '').toLowerCase() === key)?.content || '';
+const clean = (v) => String(v).replace(/\s+/g, ' ').trim();
 await check('home page has a title and description', async () => {
-  const title = /<title>([^<]+)<\/title>/i.exec(html)?.[1] || '';
-  const desc = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)/i.exec(html)?.[1] || '';
-  expect(title && desc, `title "${title}", description "${desc.slice(0, 40)}"`);
-  return title;
+  const title = clean(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || '');
+  const desc = clean(meta('description'));
+  expect(title && desc, `title "${title || 'missing'}", description "${desc.slice(0, 60) || 'missing'}", og:description "${clean(meta('og:description')).slice(0, 60) || 'missing'}", ${metas.length} meta tags in the served HTML`);
+  return `${title} | ${desc.slice(0, 60)}`;
 });
 
 const failed = results.filter((r) => !r.pass);

@@ -96,8 +96,42 @@ for (let i = 0; i < 60 && (failedTx.length < 5 || okTx.length < 15); i++) {
   const b = await rpc('getBlock', [s, blockOpts]).catch(() => null);
   if (b) scan(s, b);
 }
-// Prefer a mix of both token programs, and only accounts that still exist.
+const servedPools = await (await fetch(`${FUNCTIONS}/functions/getLPTokens?limit=5`, { headers: { origin: APP } })).json();
+const pools = (servedPools.pools || []).slice(0, 5);
+
+// Failed non-vote transactions and token balances are rare in random blocks. When the block scan
+// comes up short, ask the RPC for recent finalized signatures of busy programs (the XDEX pool
+// program, then the token programs) and read those transactions. Still read-only.
 const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PE9Ef9KEUNhovv';
+const txOpts = { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'finalized' };
+const seenSigs = new Set([...failedTx, ...okTx].map((t) => t.sig));
+async function harvest(program) {
+  const sigs = await rpc('getSignaturesForAddress', [program, { limit: 1000, commitment: 'finalized' }]).catch(() => []);
+  const wantFailed = sigs.filter((x) => x.err && !seenSigs.has(x.signature));
+  const wantOk = sigs.filter((x) => !x.err && !seenSigs.has(x.signature));
+  const pick = [...wantFailed.slice(0, Math.max(0, 5 - failedTx.length)), ...wantOk.slice(0, tokenAccounts.size < 20 || okTx.length < 15 ? 15 : 0)];
+  for (const x of pick) {
+    if (failedTx.length >= 5 && okTx.length >= 15 && tokenAccounts.size >= 20) break;
+    const tx = await rpc('getTransaction', [x.signature, txOpts]).catch(() => null);
+    if (!tx) continue;
+    seenSigs.add(x.signature);
+    scan(tx.slot, { transactions: [tx] });
+  }
+}
+if (failedTx.length < 5 || tokenAccounts.size < 10) {
+  const owners = [];
+  for (const p of pools) {
+    const info = await rpc('getAccountInfo', [p.address, { encoding: 'base64', commitment: 'finalized' }]).catch(() => null);
+    if (info?.value?.owner && !owners.includes(info.value.owner)) owners.push(info.value.owner);
+  }
+  for (const program of [...owners, TOKEN, TOKEN_2022]) {
+    if (failedTx.length >= 5 && tokenAccounts.size >= 20) break;
+    await harvest(program);
+  }
+}
+
+// Prefer a mix of both token programs, and only accounts that still exist.
 const sorted = [...tokenAccounts.entries()].sort((a, b) => (a[1].program === TOKEN) - (b[1].program === TOKEN));
 const accounts = [];
 for (const [addr, meta] of sorted) {
@@ -105,8 +139,6 @@ for (const [addr, meta] of sorted) {
   const info = await rpc('getAccountInfo', [addr, { encoding: 'base64', commitment: 'finalized' }]).catch(() => null);
   if (info?.value) accounts.push({ addr, ...meta });
 }
-const servedPools = await (await fetch(`${FUNCTIONS}/functions/getLPTokens?limit=5`, { headers: { origin: APP } })).json();
-const pools = (servedPools.pools || []).slice(0, 5);
 
 console.log(`targets: ${produced.length} blocks, ${skipped.length} skipped slots, ${failedTx.length} failed tx, ${okTx.length} other tx, ${accounts.length} token accounts, ${pools.length} pools`);
 
@@ -128,16 +160,23 @@ await ctx.route(/^https?:\/\/[^/]+\/(api\/apps\/[^/]+\/)?functions\//, async (ro
   } catch { await route.abort(); }
 });
 const page = await ctx.newPage();
+// Labels such as "Fees paid" are drawn in capitals by CSS (.eyebrow uses text-transform),
+// and innerText returns them that way, so every text match here ignores case.
+const has = (text, s) => String(text).toLowerCase().includes(String(s).toLowerCase());
 async function visit(path, ready) {
   await page.goto(APP + path, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-  await page.waitForFunction((words) => words.some((w) => document.body.innerText.includes(w)), ready, { timeout: 45_000 });
+  await page.waitForFunction((words) => {
+    const t = (document.body.innerText || '').toLowerCase();
+    return words.some((w) => t.includes(w.toLowerCase()));
+  }, ready, { timeout: 45_000 });
+  await page.waitForTimeout(1500);
   return page.evaluate(() => document.body.innerText);
 }
 
 const counts = { produced: produced.length, skipped: skipped.length, failedTx: failedTx.length, okTx: okTx.length, tokenAccounts: accounts.length, pools: pools.length };
 await check('targets', 'at least one skipped slot and one failed transaction were found', async () => {
   expect(skipped.length >= 1, 'no skipped slot found in the scanned range');
-  expect(failedTx.length >= 1, 'no failed non-vote transaction found in the scanned blocks');
+  expect(failedTx.length >= 1, 'no failed non-vote transaction found in the scanned blocks or recent program signatures');
   return JSON.stringify(counts);
 });
 
@@ -148,14 +187,14 @@ for (const s of produced) {
   const fees = txs.reduce((a, t) => a + BigInt(t.meta?.fee ?? 0), 0n);
   await check('block', `slot ${s}`, async () => {
     const text = await visit(`/BlockDetail?slot=${s}`, ['Fees paid', 'No block at slot']);
-    expect(!text.includes('No block at slot'), 'page says there is no block, but the RPC returned one');
-    expect(text.includes(`Block ${int(s)}`), 'slot number missing');
+    expect(!has(text, 'No block at slot'), 'page says there is no block, but the RPC returned one');
+    expect(has(text, `Block ${int(s)}`), 'slot number missing');
     const label = await page.locator('[role="img"][aria-label$="failed."]').first().getAttribute('aria-label').catch(() => null);
     expect(label && label.startsWith(`${int(txs.length)} transactions:`), `transaction count: page "${label}", RPC ${txs.length}`);
     expect(label.endsWith(`; ${int(failed)} failed.`), `failed count: page "${label}", RPC ${failed}`);
-    expect(text.includes(`${units(fees, 9)} XNT`), `fees: expected ${units(fees, 9)} XNT`);
+    expect(has(text, `${units(fees, 9)} XNT`), `fees: expected ${units(fees, 9)} XNT`);
     expect(await page.locator(`[title="${raw.blockhash}"]`).count() > 0, 'blockhash not shown');
-    expect(text.includes(int(raw.parentSlot)), `parent slot ${raw.parentSlot} not shown`);
+    expect(has(text, int(raw.parentSlot)), `parent slot ${raw.parentSlot} not shown`);
     return `${txs.length} tx, ${failed} failed, fees ${units(fees, 9)} XNT`;
   });
 }
@@ -165,8 +204,8 @@ for (const s of skipped) {
     let why = null;
     try { const r = await rpc('getBlock', [s, blockOpts]); expect(r === null, 'the RPC now returns a block for this slot'); why = 'null block'; } catch (e) { if (e.message.includes('now returns')) throw e; why = e.message; }
     const text = await visit(`/BlockDetail?slot=${s}`, ['Fees paid', 'No block at slot']);
-    expect(text.includes(`No block at slot ${int(s)}`), 'page does not say the slot has no block');
-    expect(!text.includes('has not been produced yet'), 'a past skipped slot is described as a future slot');
+    expect(has(text, `No block at slot ${int(s)}`), 'page does not say the slot has no block');
+    expect(!has(text, 'has not been produced yet'), 'a past skipped slot is described as a future slot');
     return `RPC: ${String(why).slice(0, 80)}`;
   });
 }
@@ -175,13 +214,13 @@ for (const t of [...failedTx, ...okTx]) {
   await check(t.failed ? 'failed tx' : 'tx', t.sig.slice(0, 12) + '…', async () => {
     const text = await visit(`/TransactionDetail?sig=${t.sig}`, ['Signer (fee payer)', 'not found', 'Not found']);
     if (t.failed) {
-      expect(text.includes('Failed'), 'status should read Failed');
-      expect(text.includes('The fee was still charged'), 'failed-transaction note missing');
+      expect(has(text, 'Failed'), 'status should read Failed');
+      expect(has(text, 'The fee was still charged'), 'failed-transaction note missing');
     } else {
-      expect(text.includes('Success') && !text.includes('The fee was still charged'), 'status should read Success');
+      expect(has(text, 'Success') && !has(text, 'The fee was still charged'), 'status should read Success');
     }
-    expect(text.includes(`${units(t.fee, 9)} XNT`), `fee: expected ${units(t.fee, 9)} XNT`);
-    expect(text.includes(int(t.slot)), `slot ${t.slot} not shown`);
+    expect(has(text, `${units(t.fee, 9)} XNT`), `fee: expected ${units(t.fee, 9)} XNT`);
+    expect(has(text, int(t.slot)), `slot ${t.slot} not shown`);
     expect(await page.locator(`[title="${t.payer}"], a[href*="${t.payer}"]`).count() > 0, 'fee payer not shown');
     return `slot ${t.slot}, fee ${units(t.fee, 9)} XNT`;
   });
@@ -191,11 +230,11 @@ for (const a of accounts) {
   await check('token account', a.addr.slice(0, 12) + '…', async () => {
     const before = (await rpc('getTokenAccountBalance', [a.addr])).value;
     const text = await visit(`/AddressLookup?address=${a.addr}`, ['Raw balance', 'Account not found', 'No account']);
-    expect(text.includes('Token account'), 'not classified as a token account');
+    expect(has(text, 'Token account'), 'not classified as a token account');
     const after = (await rpc('getTokenAccountBalance', [a.addr])).value;
-    const ok = [before, after].some((v) => text.includes(v.amount) && text.includes(units(v.amount, v.decimals)));
+    const ok = [before, after].some((v) => has(text, v.amount) && has(text, units(v.amount, v.decimals)));
     expect(ok, `balance: RPC ${units(after.amount, after.decimals)} (${after.amount} base units)`);
-    expect(text.includes(a.mint.slice(0, 4)), 'mint not shown');
+    expect(has(text, a.mint.slice(0, 4)), 'mint not shown');
     return `${units(after.amount, after.decimals)} (${a.program === TOKEN ? 'SPL' : 'Token-2022'})`;
   });
 }
@@ -212,9 +251,9 @@ for (const p of pools) {
     const info = await rpc('getAccountInfo', [p.address, { encoding: 'base64' }]);
     expect(info?.value && info.value.owner !== '11111111111111111111111111111111', 'pool account missing on chain or not program-owned');
     const text = await visit('/LPExplorer', ['Total value locked']);
-    await page.waitForFunction((sym) => document.body.innerText.includes(sym), p.token1?.symbol || p.token2?.symbol || '', { timeout: 30_000 }).catch(() => {});
+    await page.waitForFunction((sym) => (document.body.innerText || '').toLowerCase().includes(sym.toLowerCase()), p.token1?.symbol || p.token2?.symbol || '', { timeout: 30_000 }).catch(() => {});
     const shown = await page.evaluate(() => document.body.innerText);
-    expect(!p.token1?.symbol || shown.includes(p.token1.symbol), `pair ${p.token1?.symbol} not shown on the pools page`);
+    expect(!p.token1?.symbol || has(shown, p.token1.symbol), `pair ${p.token1?.symbol} not shown on the pools page`);
     return `TVL within ${(rel * 100).toFixed(2)}% of XDEX, account owned by ${info.value.owner.slice(0, 6)}…` + (text ? '' : '');
   });
 }
