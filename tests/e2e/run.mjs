@@ -250,10 +250,13 @@ if (!ONLY || ONLY.includes('NetworkMap')) {
   await check('map: no raw node addresses anywhere in the page', async () => {
     const html = await page.content();
     const found = [...html.matchAll(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d{2,5}\b/g)];
-    const leaks = found.filter((m) => !operatorText.some((t) => t.includes(m[0])));
+    // Loopback and private addresses are the local test servers (for example the preview's own asset URLs), not node addresses.
+    const local = (ip) => { const [a, b] = ip.split('.').map(Number); return a === 127 || a === 10 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254); };
+    const leaks = found.filter((m) => !local(m[0].split(':')[0]) && !operatorText.some((t) => t.includes(m[0])));
     const context = (m) => html.slice(Math.max(0, m.index - 50), m.index + m[0].length + 30).replace(/\s+/g, ' ');
     expect(leaks.length === 0, `found ${leaks.length} ip:port not from operator-published text, first: "${leaks[0] ? context(leaks[0]) : ''}"`);
-    return found.length ? `${found.length} ip:port inside text that validator operators published about themselves` : 'none found';
+    const published = found.filter((m) => !local(m[0].split(':')[0])).length;
+    return `${found.length - published} local test-server addresses ignored, ${published} inside text validator operators published`;
   });
   await check('map: selecting a marker lists its validators', async () => {
     await page.locator('svg [data-marker]').last().click();
