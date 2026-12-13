@@ -56,14 +56,21 @@ await check('Referrer-Policy is set', async () => {
   expect(h('referrer-policy'), 'missing');
   return h('referrer-policy');
 });
-// The next two headers come from the host (Base44), not this repository. A FAIL here is a hosting
-// setting for the owner to decide on; it is reported as a failure, not hidden.
-await check('Content-Security-Policy is set', async () => {
-  expect(h('content-security-policy'), 'missing (hosting setting on Base44, owner decision)');
-  return h('content-security-policy').slice(0, 120);
+// Base44 lets an app turn on a restrictive Permissions-Policy header (its "browser permissions" setting) but not
+// set a Content-Security-Policy header. The site ships its CSP in a <meta http-equiv> tag, which browsers enforce
+// the same way except for frame-ancestors; framing is covered by the X-Frame-Options check above. So the CSP check
+// accepts the header or the meta tag and says which one it found.
+const metaCsp = /<meta\b[^>]*http-equiv\s*=\s*["']content-security-policy["'][^>]*>/i.exec(html)?.[0] || '';
+const metaCspValue = /content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i.exec(metaCsp)?.slice(1).find(Boolean) || '';
+await check('Content-Security-Policy is set (response header, or meta tag where the host allows no header)', async () => {
+  const header = h('content-security-policy');
+  expect(header || metaCspValue, 'missing: no CSP response header and no CSP meta tag in the served HTML');
+  expect(header || /default-src/i.test(metaCspValue), `CSP meta tag has no default-src: "${metaCspValue.slice(0, 80)}"`);
+  return header ? `header: ${header.slice(0, 100)}` : `meta tag only (Base44 allows no CSP header): ${metaCspValue.slice(0, 100)}`;
 });
 await check('Permissions-Policy is set', async () => {
-  expect(h('permissions-policy'), 'missing (hosting setting on Base44, owner decision)');
+  expect(h('permissions-policy'), 'missing (Base44 setting: Security, Browser permissions)');
+  return h('permissions-policy').slice(0, 120);
 });
 await check('server does not advertise its software version', async () => {
   const leak = ['server', 'x-powered-by'].map((k) => h(k)).filter((v) => /\d+\.\d+/.test(v));

@@ -246,7 +246,12 @@ a code change. A score is raised only when the evidence in its row exists.
 including the expanded matrix, and no known blockchain inaccuracy or critical security issue remains in the code.
 The release stays on HOLD for owner items that no code change can close:
 
-1. Content-Security-Policy and Permissions-Policy headers on the Base44 host (production check 11 / 13).
+1. ~~Content-Security-Policy and Permissions-Policy headers on the Base44 host (production check 11 / 13).~~
+   13 Dec, with the owner's yes: Base44's "restrict browser features" setting turned on for the app, so the
+   published site sends a restrictive Permissions-Policy (camera, microphone, location, payment and USB for the site
+   only; magnetometer and gyroscope off). The app uses none of these. Base44 does not let an app set a CSP response
+   header, so the site's CSP stays in its `<meta http-equiv>` tag, and the production check now accepts that and
+   says so. Both need the owner's next run of `node scripts/verify-all.mjs` to confirm on the live site.
 2. Legal pages: operator details, Vercel Analytics keep or drop, AI provider terms, effective date; then publish.
 3. CORS: keep or narrow the `*.base44.app` and localhost origins (§9).
 4. Confirm the sitemap in Google Search Console.
