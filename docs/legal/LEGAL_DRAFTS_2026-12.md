@@ -1,6 +1,7 @@
 # X1 Space Explorer — legal and disclosure drafts (December 2026)
 
-**Status: DRAFT. Not approved, not routed, not linked from the site.** These texts extend
+**Status: READY FOR OWNER APPROVAL (13 Dec 2026). Not approved, not routed, not linked from the site.**
+Operator name and contact below are as the owner gave them on 13 Dec 2026. These texts extend
 `docs/seo/X1SPACE_LEGAL_DRAFTS.md` after checking them against what the code on branch
 `claude/focused-babbage-d3cifc` actually does. Publishing them needs the owner's explicit approval
 and, where the owner chooses, review by a qualified legal adviser. Nothing here states a company
@@ -17,13 +18,13 @@ registration, jurisdiction, liability limit or legal right; every such point is 
 | AI features | Sign-in required. Text you submit to the token analysis and verification assistant is sent through Base44's LLM integration (internet context disabled). | `src/lib/x1/ai.js`, `base44/shared/handlers.ts` |
 | Sign-in | Base44 authentication; session data is kept in the browser. | `src/lib/AuthContext.jsx` |
 | Browser storage | `localStorage`: theme, token watchlist, portfolio wallet addresses, dashboard layouts, followed validators, validator alert settings and whale-watcher settings. RPC results are cached in memory only. No advertising cookies are set by the app code. | `src/pages/*`, `src/components/common/ThemeToggle.jsx` |
-| Analytics | `@vercel/analytics` is mounted in `App.jsx`. Production hosting is Base44, so whether Vercel Analytics actually collects anything in production is **unverified**. | `src/App.jsx:93` |
+| Analytics | `@vercel/analytics` is mounted in `App.jsx`. Its script loads from `/_vercel/insights/script.js`, a path only Vercel hosting serves; production is on Base44, so it most likely collects nothing there (inferred, not confirmed on the live site). | `src/App.jsx:93` |
 
 ## 1. Privacy Policy (draft)
 
-**Operator:** ARKBS Labs **[OWNER: legal entity name and address, if any]**
+**Operator:** RK Behelvi **[OWNER, optional: trading name and postal address, if you want them listed]**
 **Contact:** support@arkbslabs.com
-**Effective date:** **[OWNER]**
+**Effective date:** **[OWNER: the day you publish]**
 
 X1 Space Explorer is a read-only viewer for the public X1 blockchain. It never asks for, stores or
 uses private keys or recovery phrases, and it cannot sign or send transactions.
@@ -41,24 +42,34 @@ short time windows. These counters expire automatically. **[OWNER: confirm reten
 logs at Base44 and any CDN.]**
 
 **Accounts and AI features.** Signing in uses Base44 authentication. If you use the AI features,
-the text you submit is processed by an AI model through our hosting provider's integration, and we
-count your daily usage to apply limits. **[OWNER: confirm the model provider and its retention terms
-before publishing.]**
+the text you submit is sent to Base44, our hosting provider, which processes it with an AI model from
+a provider Base44 chooses. Web search is turned off for these requests. We count your daily usage to
+apply limits. Do not submit personal or confidential information to the AI features. **[OWNER: check
+Base44's privacy terms for how long it and its AI providers keep this text, and add that here.]**
 
 **Data in your browser.** The site stores your preferences and the lists you build (theme, token
 watchlist, portfolio wallet addresses, dashboard layouts, followed validators and alert settings) in
 your browser's local storage. They stay on your device. Clearing site data removes them.
 
-**Analytics.** **[OWNER: confirm whether Vercel Analytics is active on x1space.xyz. If it is, state
-that it collects aggregated, cookie-free page-view data; if not, remove the component or this
-paragraph.]**
+**Analytics.** **[OWNER: choose one.]**
+*Option A (recommended, remove Vercel Analytics from the code):* We do not use analytics or tracking
+tools of our own. Our hosting provider may keep standard server logs.
+*Option B (keep it, only if the site moves to Vercel hosting):* We use Vercel Web Analytics to count
+page views. It sets no cookies and does not identify individual visitors.
 
-**Your choices and rights.** **[OWNER: add the rights and request process that apply to you.]**
-Email support@arkbslabs.com with any privacy question. Never send private keys or seed phrases.
+**Your choices and rights.** You can clear the data stored in your browser at any time through your
+browser settings. To ask what we hold about your account, or to have it deleted, email
+support@arkbslabs.com. **[OWNER: add any legal rights that apply where you operate, for example
+under the EU GDPR, and how quickly you will answer.]** Never send private keys or seed phrases.
+
+**Changes.** We will post any change to this policy on this page with a new effective date.
 
 ## 2. Terms of Use (draft)
 
-**[OWNER: operator name, effective date, governing law and dispute terms.]**
+**Operator:** RK Behelvi · **Contact:** support@arkbslabs.com · **Effective date:** **[OWNER]**
+**[OWNER: governing law and how disputes are handled, if you want to state them.]**
+
+By using X1 Space Explorer you agree to these terms.
 
 1. X1 Space Explorer shows public data from the X1 blockchain and third-party market sources for
    information only. It is not financial, investment, tax or legal advice.
@@ -67,7 +78,11 @@ Email support@arkbslabs.com with any privacy question. Never send private keys o
    access is subject to rate limits.
 4. Token names, logos, validator names and listings can be published by anyone. Their appearance
    here is not an endorsement or a verification of authenticity.
-5. **[OWNER: any warranty disclaimer or liability limit must come from the owner or their adviser;
+5. Features that use AI produce automated text that can be wrong. Check it before relying on it.
+6. We may change, pause or stop any part of the service, and may update these terms by posting a new
+   version with a new effective date.
+7. Questions about these terms: support@arkbslabs.com.
+8. **[OWNER: any warranty disclaimer or liability limit must come from the owner or their adviser;
    this draft deliberately makes none.]**
 
 ## 3. Blockchain data accuracy notice (draft)
@@ -89,11 +104,12 @@ X1 Ninja are labelled as such and are not independently verified on-chain counts
 
 The site uses browser local storage for your preferences and the lists you build, and Base44 may
 store sign-in session data. It sets no advertising or cross-site tracking cookies in its own code.
-**[OWNER: add the analytics statement decided above.]**
+**[OWNER: use the analytics option chosen in the Privacy Policy.]**
 
 ## Before publishing (owner checklist)
 
-- [ ] Fill every **[OWNER]** item, or delete it.
-- [ ] Decide on Vercel Analytics (keep and disclose, or remove `<Analytics />`).
-- [ ] Confirm the AI model provider and its data terms.
+- [x] Operator name and contact (given 13 Dec 2026).
+- [ ] Fill or delete the remaining **[OWNER]** items: postal address (optional), effective date, governing law (optional), rights.
+- [ ] Decide on Vercel Analytics (option A: remove `<Analytics />`, recommended while hosting stays on Base44; option B: keep and disclose).
+- [ ] Check Base44's privacy terms for how long AI text is kept, and add it.
 - [ ] Approve the final text in writing; then add `/Privacy` and `/Terms` routes, footer links and sitemap entries.
