@@ -10,7 +10,7 @@ import { api } from '@/lib/x1/api';
 import { X1_CONFIG } from '@/lib/x1/config';
 import { compact, integer, percent, shortAddress, usd } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { formatUnits } from '@/components/transactions/ProgramDecoder';
+import { formatUnits, isValidAddress } from '@/components/transactions/ProgramDecoder';
 
 const PAGE_SIZE = 50;
 const KINDS = [
@@ -109,7 +109,7 @@ function AddressValue({ value }) {
   if (value === null) return <span className="text-ink-muted">None</span>;
   return (
     <span className="inline-flex items-center gap-1">
-      <a href={`${X1_CONFIG.explorerUrl}/address/${value}`} target="_blank" rel="noopener noreferrer" className="mono text-brand hover:underline">
+      <a href={`${X1_CONFIG.explorerUrl}/address/${encodeURIComponent(value)}`} target="_blank" rel="noopener noreferrer" className="mono text-brand hover:underline">
         {shortAddress(value, 6, 6)}
       </a>
       <CopyButton value={value} label="Copy address" />
@@ -122,6 +122,11 @@ function TokenDetail({ mint, onClose }) {
   const [state, setState] = useState(/** @type {Record<string, any>} */ ({ status: 'loading' }));
 
   const load = useCallback(async () => {
+    // A mint taken from the address bar is checked before any request, so a malformed value never reaches the API.
+    if (!isValidAddress(mint)) {
+      setState({ status: 'invalid' });
+      return;
+    }
     setState({ status: 'loading' });
     try {
       const [detail, analysis] = await Promise.all([api.token(mint), api.tokenAnalysis(mint).catch(() => null)]);
@@ -159,6 +164,7 @@ function TokenDetail({ mint, onClose }) {
             <Skeleton className="h-32 w-full" />
           </div>
         )}
+        {state.status === 'invalid' && <EmptyState title="Not a valid mint address" description="A mint address is 32 to 44 base58 characters. Check the link or search for the token by name." />}
         {state.status === 'missing' && <EmptyState title="No token at this address" description="This address is not a token mint on X1 mainnet." />}
         {state.status === 'error' && <ErrorState description={state.message} onRetry={load} />}
 
@@ -252,7 +258,7 @@ function TokenDetail({ mint, onClose }) {
                       <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-2">
                           <span className="w-4 text-xs text-ink-faint">{i + 1}</span>
-                          <a href={`${X1_CONFIG.explorerUrl}/address/${h.address}`} target="_blank" rel="noopener noreferrer" className="mono text-ink-soft hover:text-brand">{shortAddress(h.address, 6, 6)}</a>
+                          <a href={`${X1_CONFIG.explorerUrl}/address/${encodeURIComponent(h.address)}`} target="_blank" rel="noopener noreferrer" className="mono text-ink-soft hover:text-brand">{shortAddress(h.address, 6, 6)}</a>
                         </span>
                         <span className="tabular text-ink-muted">{compact(h.amount)}{h.share !== null && <span className="ml-2 text-ink">{percent(h.share * 100, 1)}</span>}</span>
                       </div>
@@ -282,11 +288,11 @@ function TokenDetail({ mint, onClose }) {
             )}
 
             <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-              <a href={`${X1_CONFIG.explorerUrl}/address/${mint}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-sm text-ink transition-colors hover:bg-surface-3">
+              <a href={`${X1_CONFIG.explorerUrl}/address/${encodeURIComponent(mint)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-sm text-ink transition-colors hover:bg-surface-3">
                 X1 Explorer <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
               {t.listed && (
-                <a href={`${X1_CONFIG.xdexSwapUrl}?inputMint=${X1_CONFIG.nativeMint}&outputMint=${mint}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-strong">
+                <a href={`${X1_CONFIG.xdexSwapUrl}?inputMint=${encodeURIComponent(X1_CONFIG.nativeMint)}&outputMint=${encodeURIComponent(mint)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-strong">
                   Trade on XDEX <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               )}

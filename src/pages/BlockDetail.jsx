@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import usePolling from '@/components/dashboard/usePolling';
 import { CompositionBar, TX_TYPES } from '@/components/x1/MempoolViz';
 import X1Rpc from '@/components/x1/X1RpcService';
+import { formatXnt } from '@/components/transactions/ProgramDecoder';
 import { integer, shortAddress } from '@/lib/format';
 import { createPageUrl } from '@/utils';
 import { cn } from '@/lib/utils';
@@ -55,7 +56,7 @@ async function loadBlock(slot) {
     type: classify(tx),
     failed: !!tx?.meta?.err,
     signature: tx?.transaction?.signatures?.[0] || null,
-    fee: Number(tx?.meta?.fee) || 0,
+    fee: Number.isSafeInteger(Number(tx?.meta?.fee)) ? Number(tx.meta.fee) : 0,
   }));
   const counts = { total: items.length, vote: 0, system: 0, program: 0, other: 0 };
   let failed = 0;
@@ -79,7 +80,8 @@ async function loadBlock(slot) {
     items,
     counts,
     failed,
-    feesXnt: fees / 1e9,
+    // Whole lamports, shown exactly. Dividing by 1e9 and rounding to 6 decimals hid the last 3 digits.
+    feesLamports: fees,
   };
 }
 
@@ -206,7 +208,7 @@ export default function BlockDetail() {
     );
   }
 
-  const { block, items, counts, failed, feesXnt } = data;
+  const { block, items, counts, failed, feesLamports } = data;
   const breakdown = { total: counts.total, vote: counts.vote, system: counts.system, program: counts.program, other: counts.other };
 
   return (
@@ -217,7 +219,7 @@ export default function BlockDetail() {
         <StatCard label="Transactions" value={integer(counts.total)} />
         <StatCard label="Successful" tone="positive" value={integer(counts.total - failed)} />
         <StatCard label="Failed" tone={failed > 0 ? 'negative' : 'default'} value={integer(failed)} />
-        <StatCard label="Fees paid" value={`${feesXnt.toFixed(6)} XNT`} hint="Sum of transaction fees in this block" />
+        <StatCard label="Fees paid" value={`${formatXnt(feesLamports)} XNT`} hint="Sum of transaction fees in this block" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">

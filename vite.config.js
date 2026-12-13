@@ -22,7 +22,9 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react';
-          if (/[\\/]node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor)[\\/]/.test(id)) return 'charts';
+          // The chart library (recharts, d3) is not named here. A named group also captures everything the library
+          // depends on, including clsx, which the app shell uses, so the entry imported the chart chunk and every page
+          // preloaded about 110 KB of chart code. Unnamed, it is loaded only by the pages that draw charts.
           if (/[\\/]node_modules[\\/](@radix-ui|cmdk|vaul|lucide-react)[\\/]/.test(id)) return 'ui';
           if (/[\\/]node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion';
           // html2canvas / jspdf are only imported dynamically by the flow export. Forcing them into a named chunk made

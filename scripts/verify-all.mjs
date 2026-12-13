@@ -100,6 +100,7 @@ try {
   results.seo = await run('SEO metadata', 'node tests/e2e/seo.mjs', proxy);
   results.perf = await run('performance and RPC cost', 'node tests/e2e/perf.mjs', { ...proxy, PERF_WINDOW_MS: '45000' });
   results.network = await run('network/credential audit', 'node tests/e2e/network.mjs', proxy);
+  results.matrix = await run('expanded live matrix (blocks, skipped slots, failed tx, token accounts, pools)', 'node tests/e2e/matrix.mjs', proxy);
 } finally {
   cleanup();
 }
@@ -126,6 +127,9 @@ results.bundle = hits.length || maps ? 1 : 0;
 if (process.env.SKIP_REQUALIFY !== '1') {
   results.requalify = await run('67-account requalification', 'npx --yes vite-node -c vitest.config.js scripts/requalify-accounts.mjs', proxy);
 }
+
+// Production is checked last and read-only: plain GET requests to the live site. It needs no local server.
+results.production = await run('production site headers and SEO files', 'node tests/e2e/prod.mjs', proxy);
 
 step('summary');
 for (const [k, v] of Object.entries(results)) say(`${v === 0 ? 'PASS' : 'FAIL'}  ${k}`);
