@@ -226,16 +226,27 @@ for (const t of [...failedTx, ...okTx]) {
   });
 }
 
+// Busy token accounts (pool vaults and the like) can change between the test's RPC read and the page's
+// own read. Each account gets up to three tries: it passes when the page matches an RPC read taken just
+// before or just after its visit. The page's own raw and formatted balance must always agree.
 for (const a of accounts) {
   await check('token account', a.addr.slice(0, 12) + '…', async () => {
-    const before = (await rpc('getTokenAccountBalance', [a.addr])).value;
-    const text = await visit(`/AddressLookup?address=${a.addr}`, ['Raw balance', 'Account not found', 'No account']);
-    expect(has(text, 'Token account'), 'not classified as a token account');
-    const after = (await rpc('getTokenAccountBalance', [a.addr])).value;
-    const ok = [before, after].some((v) => has(text, v.amount) && has(text, units(v.amount, v.decimals)));
-    expect(ok, `balance: RPC ${units(after.amount, after.decimals)} (${after.amount} base units)`);
-    expect(has(text, a.mint.slice(0, 4)), 'mint not shown');
-    return `${units(after.amount, after.decimals)} (${a.program === TOKEN ? 'SPL' : 'Token-2022'})`;
+    let last = '';
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const before = (await rpc('getTokenAccountBalance', [a.addr])).value;
+      const text = await visit(`/AddressLookup?address=${a.addr}`, ['Raw balance', 'Account not found', 'No account']);
+      expect(has(text, 'Token account'), 'not classified as a token account');
+      expect(has(text, a.mint.slice(0, 4)), 'mint not shown');
+      const after = (await rpc('getTokenAccountBalance', [a.addr])).value;
+      const shownRaw = /raw balance \(base units\)\s*(\d+)/i.exec(text)?.[1];
+      expect(shownRaw, 'raw balance not found on the page');
+      expect(has(text, units(shownRaw, after.decimals)), `page raw ${shownRaw} and its formatted balance disagree`);
+      const hit = [before, after].find((v) => v.amount === shownRaw);
+      if (hit) return `${units(hit.amount, hit.decimals)} (${a.program === TOKEN ? 'SPL' : 'Token-2022'})${attempt > 1 ? `, matched on try ${attempt}` : ''}`;
+      last = `page ${units(shownRaw, after.decimals)} (${shownRaw}), RPC before ${units(before.amount, before.decimals)}, after ${units(after.amount, after.decimals)}`;
+      if (before.amount === after.amount) break; // the balance held still, so a mismatch is real
+    }
+    throw new Error(`balance: ${last}`);
   });
 }
 
