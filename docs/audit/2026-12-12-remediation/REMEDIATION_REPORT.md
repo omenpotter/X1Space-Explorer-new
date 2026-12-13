@@ -23,6 +23,13 @@ Windows, Node 22, against live mainnet: **16 of 17 stages pass**, including the 
 the production site, Content-Security-Policy and Permissions-Policy, which Base44 hosting sets and the owner has not
 yet decided on. The verdict stays **HOLD** for those headers and the other owner items in §17.
 
+**Full pass (13 Dec, `f048e07`).** After the owner approved the Base44 "restrict browser features" setting and PR 12
+taught the production check to read the CSP from the page's meta tag, the owner re-ran `node scripts/verify-all.mjs`
+on `main` at `f048e07` (Windows, Node 22, live mainnet): **all 17 stages pass**, production check **13 / 13**. The same
+day CORS was narrowed in code (§9, branch `claude/owner-items`) and the legal pages were completed with the operator
+details the owner gave (§13). The verdict stays **HOLD** only for publishing the legal pages and confirming the sitemap
+in Google Search Console (§17).
+
 ## 1. Original findings and their resolution
 
 | # | Sev. | Finding | Resolution on branch | Evidence |
@@ -142,14 +149,20 @@ Reviewed in the 9.5 pass:
 | Rate limits | Keyed on the platform's `cf-connecting-ip`; `x-forwarded-for` deliberately ignored | Pass |
 | AI functions | Sign-in required; per-user, per-IP and global daily quotas reserved before the model call; fail closed without an atomic store; strict input allowlists; model output validated | Pass |
 | SSRF (token and validator images) | Hostname, resolved-address and redirect checks. Residual: DNS rebinding between check and fetch cannot be pinned from code (documented in `ssrf.ts`) | Pass, residual Low |
-| CORS | Echoes only known origins, but also any `https://*.base44.app` and `localhost`. Responses are public data and AI calls need sign-in, so impact is Low. Narrowing needs the app's own preview hostname, a hosting setting | Open, Low, owner decision |
+| CORS | Narrowed 13 Dec: echoes only `https://x1space.xyz`, `https://www.x1space.xyz`, this app's own Base44 hosts (`x1space.base44.app`, `6925a01e5ef12e2172de9257.base44.app`, `<name>--6925a01e5ef12e2172de9257.base44.app` previews) and any extra origins in `ALLOWED_ORIGINS`. Other `*.base44.app` apps and plain-http origins are refused. `localhost` and `127.0.0.1` are allowed only when `ALLOW_LOCAL_ORIGINS=true`, which only the local dev server sets; it is not a deployed secret. Unit-tested (`tests/backend/core.test.ts`) | Fixed in code; live after the owner merges and Base44 redeploys the functions |
 | Untrusted links and images | `safeUrl`, `rel="noopener noreferrer"`, `referrerPolicy="no-referrer"`; mint now validated (S1), link values encoded (S2) | Pass |
 | Stored data | Only preferences and watchlists in `localStorage`; no tokens or keys | Pass |
 | Bundle | No credential patterns, 0 source maps | Pass |
-| Production headers | Set by Base44, not this repository; `vercel.json` may not apply there. `tests/e2e/prod.mjs` now reads them from the live site (HSTS, nosniff, framing, Referrer-Policy, CSP, Permissions-Policy, version leaks) | Unverified until run |
-| Content-Security-Policy | Not added in code: Base44 hosting may inject its own scripts, and a CSP that blocks them would break production in a way no local test shows | Owner decision after the production check |
+| Production headers | Set by Base44. Owner's run at `f048e07`: HSTS, nosniff, framing protection, Referrer-Policy and Permissions-Policy sent; no version leaks (production check 13 / 13) | Pass |
+| Content-Security-Policy | Base44 cannot send a CSP header, so the policy is the `<meta http-equiv>` tag in `index.html` (`default-src 'self' https:`, `object-src 'none'`, `frame-src 'none'`, `base-uri` and `form-action 'self'`). Residual: `script-src` still allows `'unsafe-inline'` and `https:` because Base44 injects its own scripts; a stricter policy needs Base44's script list | Pass, residual Low |
 
 ## 10. Test results (continuation session, offline)
+
+- **Full pass, owner's machine, `f048e07`, 13 Dec (Windows, Node 22, live mainnet):** all 17 stages of
+  `scripts/verify-all.mjs` pass, including browser 95 / 95, detail routes 38 / 38, expanded matrix 46 / 46,
+  the 67-account re-run and the production check **13 / 13** (Permissions-Policy header; CSP from the meta tag).
+- **CORS change, this sandbox, 13 Dec (`claude/owner-items`):** ESLint and typecheck pass; Vitest **489 / 489**
+  (one new test for the local-origin switch). Needs the owner's next `verify-all` run to confirm in the browser.
 
 - ESLint: 0 errors, 6 warnings · TypeScript: pass · Build: pass
 - Vitest: **488 / 488** (baseline 416 / 417), including server-side renders of every account panel with live-captured accounts (`tests/frontend/panels.test.jsx`)
@@ -179,13 +192,17 @@ site are not measured.
 
 ## 12. SEO / GEO / AEO
 
-D5 and D6 closed and tested. Child sitemaps unchanged apart from the Glossary entry. Live robots,
-canonical and Search Console state: unverified.
+D5 and D6 closed and tested. Child sitemaps unchanged apart from the Glossary entry. Live robots.txt,
+sitemap, canonical, title and description verified on x1space.xyz by the production check (`f048e07`).
+`robots.txt` names `https://x1space.xyz/sitemap.xml`, a sitemap index of `sitemap-pages.xml` (16 pages) and
+`sitemap-validators.xml` (336 validators, a snapshot). Search Console submission is the owner's step
+(`docs/seo/SEARCH_CONSOLE.md`); not yet confirmed.
 
 ## 13. Legal documents
 
-Drafts only, in `docs/legal/LEGAL_DRAFTS_2026-12.md`. Owner decisions needed: operator details,
-Vercel Analytics keep/remove, AI provider terms, effective date. No routes added.
+Ready for owner approval in `docs/legal/LEGAL_DRAFTS_2026-12.md`, with the operator name and contact the owner
+gave on 13 Dec. Still open: postal address (optional), Vercel Analytics keep or drop, confirming the AI model
+terms Base44 applies, effective date, and written approval to publish. No routes added; nothing published.
 
 ## 14. Environment blockers
 
@@ -232,9 +249,9 @@ Base44 serves.
 | Program explorer | 4.5 | 9.5 | 13 program rows and 5 Program Data correct live; clean browser run | — |
 | Transaction explorer | 9.0 | 9.5 | 5 failed and 15 successful transactions, 8 blocks and 2 skipped slots match the RPC in the matrix | — |
 | Performance | — | 9.0 | Perf check passes; first-load JS cut from 406 to 173 KB gzip (P1) | Core Web Vitals measured on production |
-| Security | 7.0 | 8.5 | 0 advisories, hardened backend (§9); production sends HSTS, nosniff, framing protection and Referrer-Policy | Content-Security-Policy and Permissions-Policy on the Base44 host, and an owner decision on CORS |
+| Security | 7.0 | 9.0 | 0 advisories, hardened backend (§9); production check 13 / 13 at `f048e07` (HSTS, nosniff, framing, Referrer-Policy, Permissions-Policy, meta CSP); CORS narrowed and unit-tested | CORS confirmed live after deploy, and a CSP without `'unsafe-inline'` / `https:` in `script-src` (needs Base44's script list) |
 | SEO | 7.0 | 9.0 | SEO metadata 16 / 16; live robots.txt, sitemap, canonical, title and description verified on x1space.xyz | Sitemap confirmed in Google Search Console |
-| Production readiness | 6.5 | 8.0 | Every automated stage passes on current `main` except the two host headers | Published legal pages, the two headers, Search Console, operator details |
+| Production readiness | 6.5 | 8.5 | All 17 automated stages pass on `main` (`f048e07`), live mainnet, real browser | Published legal pages and the sitemap confirmed in Search Console |
 
 Five categories now reach 9.5 on evidence from the owner's run. Performance, security, SEO and production readiness
 stay below 9.5 because what they need is a hosting setting, a published legal page or an external confirmation, not
@@ -242,7 +259,7 @@ a code change. A score is raised only when the evidence in its row exists.
 
 ## 17. Verdict
 
-**HOLD.** On current `main` (`b98f8ab`) every automated check passes against live mainnet in a real browser,
+**HOLD.** On current `main` (`f048e07`) every automated check passes, the production check included, against live mainnet in a real browser,
 including the expanded matrix, and no known blockchain inaccuracy or critical security issue remains in the code.
 The release stays on HOLD for owner items that no code change can close:
 
@@ -251,9 +268,11 @@ The release stays on HOLD for owner items that no code change can close:
    published site sends a restrictive Permissions-Policy (camera, microphone, location, payment and USB for the site
    only; magnetometer and gyroscope off). The app uses none of these. Base44 does not let an app set a CSP response
    header, so the site's CSP stays in its `<meta http-equiv>` tag, and the production check now accepts that and
-   says so. Both need the owner's next run of `node scripts/verify-all.mjs` to confirm on the live site.
-2. Legal pages: operator details, Vercel Analytics keep or drop, AI provider terms, effective date; then publish.
-3. CORS: keep or narrow the `*.base44.app` and localhost origins (§9).
-4. Confirm the sitemap in Google Search Console.
+   says so. Confirmed by the owner's run at `f048e07`: production check 13 / 13.
+2. Legal pages: operator name and contact filled in from the owner (13 Dec). Still needed: Vercel Analytics keep or
+   drop, the AI model terms, effective date, and the owner's written approval; then add the routes and publish.
+3. ~~CORS: keep or narrow the `*.base44.app` and localhost origins (§9).~~ Narrowed in code (§9); confirm with the
+   next `verify-all` run after merge.
+4. Verify x1space.xyz in Google Search Console and submit `https://x1space.xyz/sitemap.xml` (owner's Google account).
 
 Do not publish to Base44 production until the owner approves.

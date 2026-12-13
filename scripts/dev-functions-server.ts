@@ -9,6 +9,9 @@ import http from 'node:http';
 import * as H from '../base44/shared/handlers.ts';
 import { entry } from '../base44/shared/entry.ts';
 
+// The local preview and browser tests call from http://127.0.0.1 or localhost, which production refuses.
+process.env.ALLOW_LOCAL_ORIGINS ??= 'true';
+
 // Same wrapper the deployed entries use, with process.env standing in for the platform's secrets.
 const env = (name: string) => process.env[name];
 const wrap = (factory: () => (req: Request) => Promise<Response>) => entry(factory, env);

@@ -3,6 +3,17 @@ import { env } from './env.ts';
 import type { LimitResult } from './rateLimit.ts';
 
 const DEFAULT_ORIGINS = ['https://x1space.xyz', 'https://www.x1space.xyz'];
+// The Base44 app behind x1space.xyz. Its published address is x1space.base44.app, and its editor preview runs on
+// hosts such as preview-sandbox--<app id>.base44.app. Other *.base44.app hosts belong to other people's apps.
+const BASE44_APP_ID = '6925a01e5ef12e2172de9257';
+const BASE44_HOSTS = ['x1space.base44.app', `${BASE44_APP_ID}.base44.app`];
+
+function ownBase44Host(hostname: string): boolean {
+  if (BASE44_HOSTS.includes(hostname)) return true;
+  if (!hostname.endsWith('.base44.app')) return false;
+  const label = hostname.slice(0, -'.base44.app'.length);
+  return !label.includes('.') && label.endsWith(`--${BASE44_APP_ID}`);
+}
 
 function originAllowed(origin: string): boolean {
   const extra = (env('ALLOWED_ORIGINS') || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -13,8 +24,9 @@ function originAllowed(origin: string): boolean {
   } catch {
     return false;
   }
-  if (u.protocol === 'https:' && (u.hostname === 'base44.app' || u.hostname.endsWith('.base44.app'))) return true;
-  if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
+  if (u.protocol === 'https:' && ownBase44Host(u.hostname)) return true;
+  // Local origins only where the local dev server or the tests turn them on; never on Base44.
+  if (env('ALLOW_LOCAL_ORIGINS') === 'true' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) return true;
   return false;
 }
 

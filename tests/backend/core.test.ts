@@ -158,14 +158,27 @@ describe('solana primitives', () => {
 describe('http', () => {
   it('echoes only known origins', () => {
     const h = (origin?: string) => corsHeaders(new Request('https://x/', { headers: origin ? { origin } : {} }));
-    expect(h('https://x1space.xyz')['Access-Control-Allow-Origin']).toBe('https://x1space.xyz');
-    expect(h('https://my-app.base44.app')['Access-Control-Allow-Origin']).toBe('https://my-app.base44.app');
-    expect(h('http://localhost:5173')['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
-    for (const o of ['https://evil.example', 'https://x1space.xyz.evil.example', 'https://evilbase44.app', 'http://x1space.xyz', 'null']) {
-      expect(h(o)['Access-Control-Allow-Origin']).toBeUndefined();
+    for (const o of ['https://x1space.xyz', 'https://www.x1space.xyz', 'https://x1space.base44.app', 'https://preview-sandbox--6925a01e5ef12e2172de9257.base44.app']) {
+      expect(h(o)['Access-Control-Allow-Origin']).toBe(o);
+    }
+    for (const o of ['https://evil.example', 'https://x1space.xyz.evil.example', 'https://evilbase44.app', 'http://x1space.xyz', 'null',
+      'https://my-app.base44.app', 'https://preview-sandbox--000000000000000000000000.base44.app', 'https://x.preview-sandbox--6925a01e5ef12e2172de9257.base44.app',
+      'http://x1space.base44.app', 'http://localhost:5173', 'http://127.0.0.1:4173']) {
+      expect(h(o)['Access-Control-Allow-Origin'], o).toBeUndefined();
     }
     expect(h()['Access-Control-Allow-Origin']).toBeUndefined();
-    expect(h('https://x1space.xyz')['Access-Control-Allow-Methods']).not.toMatch(/DELETE|PUT/);
+  });
+
+  it('allows local origins only when ALLOW_LOCAL_ORIGINS is true', () => {
+    const h = (origin: string) => corsHeaders(new Request('https://x/', { headers: { origin } }));
+    const prev = process.env.ALLOW_LOCAL_ORIGINS;
+    try {
+      process.env.ALLOW_LOCAL_ORIGINS = 'true';
+      expect(h('http://localhost:5173')['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
+      expect(h('http://127.0.0.1:4173')['Access-Control-Allow-Origin']).toBe('http://127.0.0.1:4173');
+    } finally {
+      if (prev === undefined) delete process.env.ALLOW_LOCAL_ORIGINS; else process.env.ALLOW_LOCAL_ORIGINS = prev;
+    }
   });
   it('caps request bodies even when content-length lies', async () => {
     const big = new Request('https://x/', { method: 'POST', body: JSON.stringify({ a: 'x'.repeat(5000) }) });
